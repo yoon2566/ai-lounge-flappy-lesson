@@ -1,0 +1,5 @@
+import fs from 'node:fs';
+function edit(file,from,to){const text=fs.readFileSync(file,'utf8');if(!text.includes(from))throw Error('Missing edit '+file);fs.writeFileSync(file,text.replace(from,to));}
+edit('src/worker.mjs',"function limited(request,kind){","function limited(request,kind){");
+edit('src/worker.mjs',"  for(const [key,max] of [[kind+':'+ip,6000],[kind+':all',5000]]){","  const limits=kind==='ai'?[[kind+':'+ip,300],[kind+':room:'+new URL(request.url).searchParams.get('room'),180],[kind+':all',3000]]:[[kind+':'+ip,6000],[kind+':all',5000]];\n  for(const [key,max] of limits){");
+edit('src/classroom/classroom-client.js',"if(classroom.teacherRequested&&!classroom.isTeacher){location.replace('/classes?teach='+classroom.room);return}","if(classroom.teacherRequested&&!classroom.isTeacher){classroom.waiting=true;classroom.message='선생님 로그인이 만료됐어요. 작업은 이 기기에 남아 있어요. 다시 로그인해 주세요.';updateClassroomNavigation();const link=document.createElement('a');link.href='/classes?teach='+classroom.room;link.target='_blank';link.rel='noopener';link.textContent='새 창에서 다시 로그인';link.className='classroom-reauth';$('classroom-banner').append(' ',link);return}");

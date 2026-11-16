@@ -34,7 +34,7 @@ async function openWork(id,source){
     const frame=document.createElement('iframe');frame.title=item.title;frame.setAttribute('allow','fullscreen');viewerFrame=frame;
     const reload=()=>mountGameFrame(frame,item.html,status=>{$('play-hint').textContent=gameStatusText(status);});$('reload-game').onclick=reload;
     frame.addEventListener('load',()=>{if(frame.isConnected)frame.focus({preventScroll:true})});$('play').replaceChildren(frame);reload();
-    downloadURL=URL.createObjectURL(new Blob(['\ufeff',safeGameHTML(item.html)],{type:'text/html;charset=utf-8'}));$('download').href=downloadURL;$('download').download=(item.title.replace(/[<>:"/\\|?*]/g,'_')||'공유한_게임')+'.html';$('download').hidden=false;
+    $('download').href='#';$('download').onclick=async event=>{event.preventDefault();try{await downloadOfflineGame(item.html,(item.title.replace(/[<>:"/\\|?*]/g,'_')||'공유한_게임')+'.html');$('play-hint').textContent='그림을 담은 HTML을 내려받았어요.';}catch(error){$('play-hint').textContent=error.message}};$('download').hidden=false;
   }catch(error){if(viewerRequest===controller&&$('viewer').open)$('play').replaceChildren(element('div','viewer-loading',error.name==='AbortError'?'연결이 지연되고 있어요. 닫은 뒤 다시 열어 주세요.':error.message))}
   finally{clearTimeout(timer)}
 }

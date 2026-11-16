@@ -14,7 +14,7 @@ export class ClassroomEvents extends DurableObject{
     // The Worker has already checked D1. Complete the handshake without another I/O.
     // Clients reconcile with D1 on open; revisions reject any delayed snapshots.
     if(!this.latest||!this.latest.deleted&&initial.revision>=this.latest.revision)this.latest=initial;
-    server.send(JSON.stringify({...this.latest,canManage:this.permitted(server)}));
+    server.send(JSON.stringify({...this.latest,serverNow:Date.now(),canManage:this.permitted(server)}));
     if(this.latest.deleted)server.close(1000,'Classroom deleted');
     return new Response(null,{status:101,webSocket:client});
   }
@@ -23,9 +23,12 @@ export class ClassroomEvents extends DurableObject{
     else return {delivered:0};
     let delivered=0;
     for(const ws of this.ctx.getWebSockets()){
-      try{ws.send(JSON.stringify({...snapshot,canManage:this.permitted(ws)}));delivered++;if(snapshot.deleted)ws.close(1000,'Classroom deleted')}catch{try{ws.close(1011,'Please reconnect')}catch{}}
+      try{ws.send(JSON.stringify({...snapshot,serverNow:Date.now(),canManage:this.permitted(ws)}));delivered++;if(snapshot.deleted)ws.close(1000,'Classroom deleted')}catch{try{ws.close(1011,'Please reconnect')}catch{}}
     }
     return {delivered};
+  }
+  async alarm(){
+    // Legacy alarms are deliberately ignored; manual locks remain in D1.
   }
   webSocketMessage(ws,message){if(message==='ping')ws.send('pong');else ws.close(1008,'Read-only connection')}
   webSocketClose(ws,code,reason){try{ws.close([1005,1006,1015].includes(code)?1000:code,reason)}catch{}}

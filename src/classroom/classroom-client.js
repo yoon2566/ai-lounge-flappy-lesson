@@ -2,6 +2,7 @@ const lessonDeck=data;
 // Teacher permission is confirmed by the server. Students can only visit open pages.
 const classroomParams=new URLSearchParams(location.search);
 const classroom={room:classroomParams.get('room')?.toUpperCase()||null,teacherRequested:classroomParams.get('role')==='teacher',isTeacher:false,screenLocked:false,openPages:[],maxPage:1,revision:0,connected:false,message:'',loaded:false,busy:false,waiting:true,name:'',events:false,unavailable:false};
+let classroomTeacherVerified=false,classroomAuthExpired=false;
 let pendingClassroomState=null;
 if(classroom.room)document.body.classList.add('with-classroom');
 let classroomScreenLockTimer;
@@ -32,12 +33,14 @@ function updateClassroomNavigation(){
   const banner=$('classroom-banner');if(!banner)return;
   $('classroom-header').hidden=!classroom.room;
   $('classroom-lock-controls').hidden=!classroom.room||!classroom.isTeacher;
+  $('classroom-survey-qr-open').hidden=!classroom.room||!classroom.isTeacher;
   $('classroom-qr-open').hidden=!classroom.room||!classroom.isTeacher;
   if(!classroom.isTeacher)$('classroom-qr-dialog')?.close();
   document.body.classList.toggle('classroom-teacher',Boolean(classroom.room&&classroom.isTeacher));
   if(!classroom.room)return;
   banner.hidden=false;banner.textContent=classroom.message||(classroom.connected?(classroom.name+' · 열린 페이지 '+classroom.openPages.length+'/'+lessonDeck.slides.length):'수업 연결 중…');
   banner.classList.toggle('is-waiting',!classroom.connected);
+  if(classroom.teacherRequested&&classroom.loaded&&!classroom.isTeacher){const link=document.createElement('a');link.href='/classes?teach='+classroom.room;link.target='_blank';link.rel='noopener';link.textContent='새 창에서 다시 로그인';link.className='classroom-reauth';banner.append(' ',link);}
   $('classroom-role').textContent=classroom.isTeacher?'선생님':'학생';
   $('classroom-back').href=classroom.isTeacher?'/classes':'/';$('classroom-back').textContent=classroom.isTeacher?'← 수업 목록':'← 홈으로';
   $('classroom-code').textContent='코드 '+classroom.room;
@@ -52,6 +55,11 @@ function updateClassroomNavigation(){
   $('classroom-lock-all').disabled=classroom.busy||!classroom.openPages.length;
   $('classroom-open-all').disabled=classroom.busy||classroom.openPages.length===lessonDeck.slides.length;
   const screenButton=$('classroom-screen-lock');if(screenButton){screenButton.disabled=classroom.busy;screenButton.textContent=classroom.screenLocked?'전체 화면 해제':'전체 화면 잠금';screenButton.classList.toggle('is-locked',classroom.screenLocked);screenButton.setAttribute('aria-pressed',String(classroom.screenLocked));$('classroom-screen-status').textContent='현재 페이지는 학생에게 '+(open?'보이며':'숨겨져 있으며')+', 전체 화면은 '+(classroom.screenLocked?'잠겨 있습니다':'해제되어 있습니다')}
+  const waitingPanel=$('classroom-waiting');
+  if(classroom.waiting&&!classroom.unavailable){waitingPanel.replaceChildren();const title=document.createElement('strong'),help=document.createElement('span'),choices=document.createElement('div');choices.className='open-page-choices';
+    if(classroom.teacherRequested){title.textContent=!classroom.loaded?'수업에 연결하고 있어요':classroomAuthExpired?'선생님 로그인이 만료됐어요':'선생님 로그인이 필요해요';help.textContent=!classroom.loaded?'선생님 권한을 확인하고 있어요. 잠시 기다려 주세요.':'작업은 이 기기에 남아 있어요. 위의 로그인 링크를 이용해 주세요.';}
+    else{title.textContent=(state.page+1)+'쪽은 잠겨 있어요';help.textContent=classroom.openPages.length?'작업은 남아 있어요. 선생님을 기다리거나 열린 페이지를 골라 주세요.':'선생님이 페이지를 열면 이어서 할 수 있어요.';for(const page of classroom.openPages){const b=document.createElement('button');b.type='button';b.textContent=page+'쪽으로 이동';b.onclick=()=>{classroom.waiting=false;go(page-1);updateClassroomNavigation()};choices.append(b)}}waitingPanel.append(title,help,choices)
+  }
   $('classroom-waiting').hidden=!classroom.waiting;document.body.classList.toggle('classroom-waiting',classroom.waiting);
   for(const button of [$('next'),$('previous')])button.title=button.disabled?'선생님이 다음 페이지를 열면 이동할 수 있어요':'';
 }
@@ -73,17 +81,17 @@ function applyClassroomState(data){
   const wasWaiting=classroom.waiting,changed=JSON.stringify(classroom.openPages)!==JSON.stringify(data.openPages);
   classroom.openPages=[...new Set(data.openPages)].sort((a,b)=>a-b);classroom.maxPage=Math.max(0,...classroom.openPages);classroom.revision=data.revision||classroom.revision;classroom.name=data.name||'플래피 수업';
   classroom.isTeacher=classroom.teacherRequested&&data.canManage===true;classroom.connected=true;classroom.loaded=true;
+  if(classroom.isTeacher){classroomTeacherVerified=true;classroomAuthExpired=false;}
+  else if(classroom.teacherRequested)classroomAuthExpired=classroomTeacherVerified;
   classroom.events=data.events===true;const boardLink=$('classroom-board-link');if(boardLink)boardLink.href='/board?room='+classroom.room;
   classroom.screenLocked=data.screenLocked===true;
   updateClassroomScreenLock();
-  if(classroom.teacherRequested&&!classroom.isTeacher){location.replace('/classes?teach='+classroom.room);return}
-  classroom.waiting=!classroom.isTeacher&&!classroom.openPages.length;
+  if(classroom.teacherRequested&&!classroom.isTeacher){classroom.waiting=true;classroom.message=(classroomAuthExpired?'선생님 로그인이 만료됐어요.':'선생님 로그인이 필요해요.')+' 작업은 이 기기에 남아 있어요. 로그인해 주세요.';updateClassroomNavigation();return}
+  classroom.waiting=!classroom.isTeacher&&!canVisitPage(state.page);
   if(classroom.isTeacher&&!$('slide-content').firstElementChild)render();
   if(changed||classroom.message.startsWith('연결')||classroom.message.startsWith('수업'))classroom.message='';
   if(classroom.waiting&&!wasWaiting)suspendClassroomSlide();
-  if(!classroom.isTeacher&&!classroom.waiting&&(wasWaiting||!canVisitPage(state.page))){
-    const prior=classroom.openPages.filter(page=>page<=state.page+1).at(-1)||classroom.openPages[0];state.page=prior-1;render();
-  }
+  if(!classroom.isTeacher&&!classroom.waiting&&wasWaiting)render();
   updateClassroomNavigation();
 }
 async function changeClassroomPages(change){
@@ -99,7 +107,8 @@ function lockAllClassroomPages(){if(classroom.openPages.length)return changeClas
 function openAllClassroomPages(){if(classroom.openPages.length<lessonDeck.slides.length)return changeClassroomPages({maxPage:lessonDeck.slides.length})}
 async function connectClassroom(){
   if(!classroom.room)return;
-  $('classroom-qr-open').onclick=openClassroomQR;
+  $('classroom-qr-open').onclick=()=>openClassroomQR();
+  $('classroom-survey-qr-open').onclick=()=>openClassroomQR(true);
   $('classroom-page-lock').onclick=toggleClassroomPage;
   $('classroom-lock-all').onclick=lockAllClassroomPages;
   $('classroom-open-all').onclick=openAllClassroomPages;
@@ -126,7 +135,8 @@ async function connectClassroom(){
       if(!response.ok)throw Object.assign(Error(data.error||'수업 연결을 확인해 주세요.'),{status:response.status});
       receiveClassroomState(data);
     }catch(error){
-      if(error.status===404||error.status===410)classroomUnavailable();
+      if(error.status===401&&classroom.teacherRequested){classroomAuthExpired=true;classroom.loaded=true;classroom.isTeacher=false;classroom.waiting=true;classroom.message='선생님 로그인이 만료됐어요. 작업은 이 기기에 남아 있어요. 다시 로그인해 주세요.';}
+      else if(error.status===404||error.status===410)classroomUnavailable();
       else if(!socketReady){classroom.connected=false;classroom.message='연결을 확인해 주세요. 마지막으로 열린 페이지만 이동할 수 있어요.'}
     }finally{pending=false;updateClassroomNavigation();if(!stopped&&!classroom.unavailable){connectEvents();clearTimeout(timer);timer=setTimeout(poll,socketReady?30000+Math.random()*5000:1500+Math.random()*250)}}
   }
@@ -151,23 +161,26 @@ function loadClassroomQR(){
   }).catch(error=>{classroomQRLibrary=null;throw error});
   return classroomQRLibrary;
 }
-async function openClassroomQR(){
+async function openClassroomQR(survey=false){
   if(!classroom.isTeacher||!/^\d{6}$/.test(classroom.room)||$('classroom-qr-dialog'))return;
   const url=new URL('/lesson',location.origin);url.searchParams.set('room',classroom.room);
+  if(survey)url.href='https://m.site.naver.com/2kanD'; // Same destination as the board survey button.
+  const opener=survey?'classroom-survey-qr-open':'classroom-qr-open';
   const dialog=document.createElement('dialog');dialog.id='classroom-qr-dialog';dialog.className='classroom-qr-card';
   dialog.setAttribute('aria-labelledby','classroom-qr-title');dialog.setAttribute('aria-describedby','classroom-qr-help');
-  const title=document.createElement('h2');title.id='classroom-qr-title';title.textContent=classroom.name;
+  const title=document.createElement('h2');title.id='classroom-qr-title';title.textContent=survey?'만족도 조사':classroom.name;
   const close=document.createElement('button');close.id='classroom-qr-close';close.type='button';close.textContent='✕';close.setAttribute('aria-label','QR 크게 보기 닫기');
   const picture=document.createElement('div');picture.className='classroom-qr-picture';picture.setAttribute('aria-busy','true');
-  const canvas=document.createElement('canvas');canvas.id='classroom-qr-canvas';canvas.hidden=true;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',classroom.name+' 학생 입장 QR');
+  const canvas=document.createElement('canvas');canvas.id='classroom-qr-canvas';canvas.hidden=true;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',survey?'만족도 조사 QR':classroom.name+' 학생 입장 QR');
   const status=document.createElement('p');status.className='classroom-qr-status';status.setAttribute('role','status');status.textContent='QR을 준비하고 있어요…';picture.append(canvas,status);
   const code=document.createElement('p');code.id='classroom-qr-code';code.textContent='코드 '+classroom.room;
-  const help=document.createElement('p');help.id='classroom-qr-help';help.textContent='카메라로 찍으면 바로 들어와요';
-  dialog.append(close,title,picture,code,help);document.body.append(dialog);
+  const help=document.createElement('p');help.id='classroom-qr-help';help.textContent=survey?'카메라로 QR을 찍어 주세요':'카메라로 찍으면 바로 들어와요';
+  dialog.append(close,title,picture);if(!survey)dialog.append(code);dialog.append(help);document.body.append(dialog);
   close.onclick=()=>dialog.close();
-  dialog.addEventListener('click',event=>{const rect=dialog.getBoundingClientRect();if(event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))dialog.close()});
-  dialog.addEventListener('close',()=>{dialog.remove();$('classroom-qr-open')?.focus({preventScroll:true})},{once:true});
-  dialog.showModal();close.focus({preventScroll:true});
+  dialog.addEventListener('cancel',event=>event.preventDefault());
+  dialog.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation()}});
+  dialog.addEventListener('close',()=>{dialog.remove();$(opener)?.focus({preventScroll:true})},{once:true});
+  dialog.tabIndex=-1;dialog.showModal();dialog.focus({preventScroll:true});
   try{
     const generate=await loadClassroomQR();if(!dialog.isConnected||!dialog.open)return;
     const qr=generate(0,'M');qr.addData(url.href,'Byte');qr.make();

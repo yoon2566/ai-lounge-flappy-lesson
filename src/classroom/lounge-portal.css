@@ -18,3 +18,5 @@ body:not(.is-classes)>.page-status{display:none}dialog{border:1px solid var(--li
 /* Flappy: cocoa, caramel and cream. */
 :root{--paper:#fffaf3;--ink:#3b291f;--muted:#79624f;--line:#d7bda4;--orange:#8b4f2f;background:#f3e7d9}.button.primary,.brand-mark,.create-floating{background:#8b4f2f;color:#fffaf3}.button.primary:hover:enabled,.create-floating:hover{background:#6c3c24}.join-code{border-color:#d7bda4}.join-code::placeholder{color:#ab8f77}.teacher-floating,.teacher-enter{color:#69482f;background:#f8edde}.class-card{box-shadow:0 5px 20px #58351c08}.class-card.is-new{border-color:#ad754d;box-shadow:0 0 0 2px #e8cdb2}
 
+
+.class-search{position:relative;width:100%;max-width:420px;margin-bottom:16px}.class-search input{width:100%;height:48px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px;padding:11px 48px 11px 13px}.class-search button{position:absolute;right:2px;top:2px;width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:16px}.search-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:16px;padding:24px}

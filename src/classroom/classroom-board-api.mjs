@@ -1,3 +1,4 @@
+import {invalidBoardText} from '../board-text-policy.mjs';
 import {handleBoard} from '../board-api.mjs';
 import {isHeartPath,handleBoardHearts} from './board-hearts.mjs';
 import {teacherSessionExpiry} from './classroom-cloud.mjs';
@@ -24,10 +25,10 @@ async function readBody(request){
   let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{fail(400,'요청 내용을 확인해 주세요.')}
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.hasOwn(input,'__proto__')||Object.hasOwn(input,'prototype')||Object.hasOwn(input,'constructor'))fail(400,'요청 내용을 확인해 주세요.');return input;
 }
-function titleOf(input){if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>80)fail(400,'작품 제목을 80자 이내로 적어 주세요.');return input.title.trim()}
+function titleOf(input){if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>80)fail(400,'작품 제목을 80자 이내로 적어 주세요.');if(invalidBoardText(input.title))fail(400,'작품 제목의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');return input.title.trim()}
 function gameOf(input){
   const title=titleOf(input);if(typeof input.html!=='string'||!/<html(?:\s|>)/i.test(input.html)||!/<\/html\s*>/i.test(input.html))fail(400,'완성된 HTML 게임을 먼저 만들어 주세요.');
-  const bytes=new TextEncoder().encode(input.html).byteLength;if(bytes>MAX_HTML_BYTES)fail(413,'게임 파일이 너무 커요. 1.5MB 이하의 HTML을 공유해 주세요.');const author=input.author===undefined?'익명':typeof input.author==='string'?input.author.trim():'';if(!author||author.length>40)fail(400,'이름 또는 닉네임을 40자 이내로 적어 주세요.');return {title,html:input.html,bytes,author};
+  const bytes=new TextEncoder().encode(input.html).byteLength;if(bytes>MAX_HTML_BYTES)fail(413,'게임 파일이 너무 커요. 1.5MB 이하의 HTML을 공유해 주세요.');const author=input.author===undefined?'익명':typeof input.author==='string'?input.author.trim():'';if(!author||author.length>40)fail(400,'이름 또는 닉네임을 40자 이내로 적어 주세요.');if(invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');return {title,html:input.html,bytes,author};
 }
 function revisionOf(input){if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)fail(400,'작품 버전을 확인해 주세요.');return input.expectedRevision}
 function secretOf(input){if(typeof input.editSecret!=='string'||!/^[a-f0-9]{64}$/.test(input.editSecret))fail(403,'이 작품을 처음 게시한 화면에서 수정해 주세요.');return input.editSecret}
@@ -36,7 +37,7 @@ async function owns(work,input){
   for(let i=0;i<actual.length;i++)difference|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
   if(difference)fail(403,'이 작품을 처음 게시한 화면에서 수정해 주세요.');
 }
-function live(work){if(work.deleted_at!==null&&work.deleted_at!==undefined)fail(410,'삭제된 작품은 다시 게시할 수 없어요. 선생님께 알려 주세요.','WORK_DELETED')}
+function live(work){if(work.deleted_at!==null&&work.deleted_at!==undefined)fail(410,'선생님이 작품을 내렸어요. 다시 올릴 수 있어요.','WORK_DELETED')}
 function conflict(work){fail(409,'작품이 다른 화면에서 변경됐어요. 최신 제목을 확인한 뒤 다시 저장해 주세요.','WORK_CONFLICT',itemOf(work))}
 async function roomOf(env,code){
   if(!/^[0-9]{6}$/.test(code||''))fail(400,'숫자 6자리 수업 코드를 확인해 주세요.');if(!env.CLASSROOM_DB)fail(503,'수업 게시판 연결을 확인해 주세요.');
@@ -53,13 +54,20 @@ function boardCookie(request,code){
 async function browserOwner(request,code){const token=boardCookie(request,code);if(!token)sessionRequired();return digest(token)}
 async function boundWork(env,code,hash,id){
   const owner=await ownerOf(env,code,hash);if(!owner)return null;
-  const work=await workOf(env,code,owner.work_id);if(work)live(work);
+  const work=await workOf(env,code,owner.work_id);if(work&&work.deleted_at!=null){
+    await env.CLASSROOM_DB.prepare('DELETE FROM classroom_board_owners WHERE room_code=?1 AND owner_hash=?2 AND work_id=?3 AND EXISTS (SELECT 1 FROM classroom_works WHERE id=?3 AND room_code=?1 AND deleted_at IS NOT NULL)').bind(code,hash,work.id).run();
+    return boundWork(env,code,hash,id);
+  }
   if(id&&owner.work_id!==id||!work&&!id)fail(403,'이미 게시한 작품만 수정할 수 있어요. 처음 게시한 화면에서 저장해 주세요.','ALREADY_POSTED');
   return work;
 }
 async function adoptWork(env,code,hash,work){
+  live(work);
   await env.CLASSROOM_DB.prepare('INSERT OR IGNORE INTO classroom_board_owners (room_code,owner_hash,work_id,created_at) VALUES (?1,?2,?3,?4)').bind(code,hash,work.id,Date.now()).run();
-  return boundWork(env,code,hash,work.id);
+  const adopted=await boundWork(env,code,hash,work.id);if(adopted)return adopted;
+  // Deletion can race ownership recovery; report the canonical state safely.
+  const latest=await workOf(env,code,work.id);if(!latest)fail(404,'작품을 찾을 수 없어요.');
+  live(latest);conflict(latest);
 }
 async function boardSession(request,env,room,url){
   let cookie;
@@ -73,8 +81,6 @@ async function boardSession(request,env,room,url){
     const hash=await digest(token);let work=await boundWork(env,room.code,hash,adopting?input.workId:null);
     if(adopting){
       const existing=work||await workOf(env,room.code,input.workId);if(!existing)fail(404,'작품을 찾을 수 없어요.');await owns(existing,input);
-      // Keep the ownership record even for a deleted work. Deletion never frees
-      // this browser's posting slot, including adoption from an older client.
       work=work||await adoptWork(env,room.code,hash,existing);live(work);
     }
     return json({registered:!!work,...(work?{item:itemOf(work)}:{})},200,cookie?{'Set-Cookie':cookie}:{});
@@ -211,6 +217,7 @@ export async function handleAllWorkManagement(request,env){
   const title=deleting?null:titleOf(input);
   const author=deleting?null:(input.author===undefined?work.author:typeof input.author==='string'?input.author.trim():null);
   if(!deleting&&(author===null||!author||author.length>40))fail(400,'작성자 이름을 1~40자로 적어 주세요.');
+  if(!deleting&&invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');
   if(db){
    const sync=await env.ARTWORK_DB.prepare('SELECT source FROM classroom_work_sync WHERE id=?1').bind(work.id).first();
    const room=await db.prepare('SELECT board_visibility FROM classrooms WHERE code=?1').bind(work.room_code).first();
@@ -218,7 +225,8 @@ export async function handleAllWorkManagement(request,env){
    if(!source)fail(503,'원본 게시판 연결을 확인해 주세요.');
    const targetEnv={...env,CLASSROOM_DB:db};
    if(deleting&&work.deleted_at!=null){await syncPublic(targetEnv,work,source);return json({deleted:true,id:work.id})}
-   live(work);const expected=revisionOf(input);
+   live(work);if(!deleting&&invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요.');
+  const expected=revisionOf(input);
    if(!deleting&&work.title===title&&work.author===author){work=await finishWrite(targetEnv,work,source);return json({item:itemOf(work),duplicate:true})}
    if(work.revision!==expected)conflict(work);
    const now=Date.now(),pending=(sync||room&&isPublic(room))?1:0;

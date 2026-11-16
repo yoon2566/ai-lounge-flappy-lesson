@@ -18,8 +18,8 @@ function openPromptDialog({value,applyLabel='게임 만들기',requiresValue=tru
   const resultHeading=node('error-result-heading',title),frame=document.createElement('iframe');frame.className='error-game-frame';frame.title='완성된 내 게임';frame.addEventListener('load',()=>{if(frame.isConnected)frame.focus({preventScroll:true})});
   const bar=node('error-result-footer'),hint=node('error-result-hint'),buttons=node('error-actions');hint.setAttribute('role','status');hint.setAttribute('aria-live','polite');
   let valid=false;
-  const accept=quizButton('확인하고 다음 단계',()=>{if(valid)onNext?.();},true),download=quizButton('HTML 다운로드',()=>{if(valid)downloadGameHtml(html);});
-  function reload(){removeFrameListener?.();removeFrameListener=mountGameFrame(frame,html,value=>{valid=value.valid;accept.disabled=download.disabled=!valid;hint.textContent=gameStatusText(value)+(value.errors.length&&!previewOnly?' 현재 게임은 그대로입니다.':'');hint.classList.toggle('error',value.errors.length>0);});}
+  const accept=quizButton('확인하고 다음 단계',()=>{if(valid)onNext?.();},true),download=quizButton('HTML 다운로드',async()=>{if(!valid)return;download.disabled=true;try{await downloadOfflineGame(html);hint.textContent='그림을 담은 HTML을 내려받았어요.';}catch(error){hint.textContent=error.message;appendErrorReport(hint,'save')}finally{download.disabled=!valid}});
+  function reload(){removeFrameListener?.();removeFrameListener=mountGameFrame(frame,html,value=>{valid=value.valid;accept.disabled=download.disabled=!valid;hint.textContent=gameStatusText(value)+(value.errors.length&&!previewOnly?' 현재 게임은 그대로입니다.':'');hint.classList.toggle('error',value.errors.length>0);if(value.errors.length)appendErrorReport(hint,'runtime');});}
   buttons.append(quizButton('닫기',()=>close()));
   if(!previewOnly)buttons.append(quizButton('프롬프트 고치기',()=>{showPrompt();onEdit?.()}));
   buttons.append(quizButton('다시 불러오기',reload),download);if(!previewOnly)buttons.append(accept);

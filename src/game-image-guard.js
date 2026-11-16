@@ -17,7 +17,7 @@ function cleanGameAssets(assets){
  const result={};
  for(const kind of Object.keys(GAME_ASSET_LABELS)){
   const asset=assets?.[kind];
-  if(asset&&typeof asset.url==='string'&&/^https?:\/\//.test(asset.url)&&asset.url.length<2048)
+  if(asset&&typeof asset.url==='string'&&((/^https?:\/\//.test(asset.url)&&asset.url.length<2048)||(/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+$/.test(asset.url)&&asset.url.length<3*1024*1024)))
    result[kind]={url:asset.url,width:Number(asset.width)||0,height:Number(asset.height)||0};
  }
  return result;
@@ -161,6 +161,21 @@ function safeGameHTML(html,options={}){
  if(/<head(?:\s[^>]*)?>/i.test(source))return source.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+boot);
  if(/<html(?:\s[^>]*)?>/i.test(source))return source.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+'<head>'+boot+'</head>');
  return boot+source;
+}
+// Embed only known images hosted by this lesson; no proxy or arbitrary URL fetch.
+async function prepareOfflineGameHTML(html){
+ const assets=readGameAssets(html),urls=new Set(Object.values(assets).map(asset=>asset.url).filter(url=>!url.startsWith('data:'))),normalized=html.replaceAll('\\/','/');
+ for(const match of normalized.matchAll(/https?:\/\/[^\s"'<>\\]+\/images\/[a-f0-9-]{36}\.(?:webp|png)/gi))urls.add(match[0]);
+ for(const match of normalized.matchAll(/["'(](\/images\/[a-f0-9-]{36}\.(?:webp|png))/gi))urls.add(new URL(match[1],location.origin==='null'?HOST:location.origin).href);
+ const allowed=new Set([location.origin,HOST]);let result=html;
+ for(const value of urls){const url=new URL(value);if(!allowed.has(url.origin)||!/^\/images\/[a-f0-9-]{36}\.(webp|png)$/.test(url.pathname))throw Error('이 게임의 외부 그림은 오프라인 파일에 넣을 수 없어요. 원본은 그대로 남아 있어요. 수업에서 만든 그림으로 바꿔 주세요.');
+  let encoded;try{const response=await fetch(url.href,{credentials:'omit',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error();const blob=await response.blob();if(blob.size>2*1024*1024||!['image/webp','image/png'].includes(blob.type))throw Error();encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});}catch{throw Error('오프라인용 그림을 내려받지 못했어요. 원본은 그대로 남아 있어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')}
+  result=result.replaceAll(value,encoded).replaceAll(value.replaceAll('/','\\/'),encoded).replaceAll(url.pathname,encoded);
+ }
+ return safeGameHTML(result);
+}
+async function downloadOfflineGame(html,name='내가_만든_플래피게임.html'){
+ const result=await prepareOfflineGameHTML(html),url=URL.createObjectURL(new Blob(['\ufeff',result],{type:'text/html;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return result;
 }
 function mountGameFrame(frame,html,onStatus=()=>{}){
  frame._gameCleanup?.();

@@ -83,7 +83,7 @@ try{
  pass('네 상태 문구·버튼 토글·남색 modal·키 3종/Escape/초점 차단·전체 숨김 중 오버레이 보존');
  await t.locator('#classroom-open-all').click();await s.waitForFunction(()=>classroom.openPages.length===25);await s.evaluate(()=>go(4));await s.frameLocator('.play-frame').locator('canvas').waitFor();
  await s.locator('.play-frame').click();await t.locator('#classroom-screen-lock').click();await locked(true);await s.keyboard.press('Escape');await locked(true);await t.locator('#classroom-screen-lock').click();await locked(false);assert.equal(await s.locator('#page-number').inputValue(),'5');assert.equal(await s.locator('iframe').count(),1);
- await t.evaluate(()=>go(4));await t.locator('#classroom-page-lock').click();await s.waitForFunction(()=>state.page===3);assert.equal(await s.locator('#page-number').inputValue(),'4');
+ await t.evaluate(()=>go(4));await t.locator('#classroom-page-lock').click();await s.waitForFunction(()=>classroom.waiting&&state.page===4);assert.equal(await s.locator('#page-number').inputValue(),'5');await s.getByRole('button',{name:'4쪽으로 이동',exact:true}).click();assert.equal(await s.locator('#page-number').inputValue(),'4');
  await t.locator('#classroom-lock-all').click();await s.waitForFunction(()=>classroom.waiting);assert.equal(await s.locator('iframe').count(),0);
  await t.locator('#classroom-open-all').click();await s.waitForFunction(()=>!classroom.waiting&&classroom.openPages.length===25);
  pass('전체 보이기/숨기기·현재 페이지 숨김 이동·게임 iframe 초점 잠금 및 원래 페이지 복귀');

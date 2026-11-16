@@ -317,18 +317,19 @@ async function openWork(id,source){
     $('viewer-heart').append(heartButton(item,'viewer-heart-button'));void readHearts([id]);
     const frame=document.createElement('iframe');frame.title=item.title;frame.setAttribute('sandbox','allow-scripts allow-pointer-lock');frame.setAttribute('allow','fullscreen');frame.referrerPolicy='no-referrer';frame.srcdoc=safeGameHTML(item.html);
     frame.addEventListener('load',()=>{if(frame.isConnected)frame.focus({preventScroll:true})});$('play').replaceChildren(frame);
-    $('download').href=apiUrl('/api/board/'+id+'/download');$('download').hidden=false;
+    $('download').href='#';$('download').onclick=async event=>{event.preventDefault();const button=$('download');if(button.getAttribute('aria-busy')==='true')return;button.setAttribute('aria-busy','true');$('play-hint').textContent='오프라인 파일을 준비하고 있어요…';try{await downloadOfflineGame(item.html,(item.title.replace(/[<>:"/\\|?*]/g,'_')||'공유한_게임')+'.html');$('play-hint').textContent='그림을 담은 HTML을 내려받았어요.';}catch(error){$('play-hint').textContent=error.message}finally{button.removeAttribute('aria-busy')}};$('download').hidden=false;
   }catch(error){if(viewerRequest===controller&&$('viewer').open)$('play').replaceChildren(element('div','viewer-loading',error.name==='AbortError'?'연결이 지연되고 있어요. 닫은 뒤 다시 열어 주세요.':error.message))}
   finally{clearTimeout(timer)}
 }
 function closeWork(){
-  viewerRequest?.abort();viewerRequest=null;$('play').replaceChildren();$('viewer-heart').replaceChildren();$('viewer').close();
+  viewerRequest?.abort();viewerRequest=null;$('viewer').classList.remove('is-expanded');$('enlarge').textContent='크게 보기';$('enlarge').setAttribute('aria-pressed','false');$('play').replaceChildren();$('viewer-heart').replaceChildren();$('viewer').close();
   const url=new URL(location.href);url.searchParams.delete('work');history.replaceState(null,'',url);if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
 }
 function chooseScope(value){
   if(busy||!contextReady||!room||room.boardVisibility==='class'||scope===value)return;
   scope=value;page=0;nextCursor=null;cursors.splice(1);updateScopeUrl();loadPage(0);
 }
+$('enlarge').onclick=()=>{const large=$('viewer').classList.toggle('is-expanded');$('enlarge').textContent=large?'원래 크기':'크게 보기';$('enlarge').setAttribute('aria-pressed',String(large));};
 $('close').addEventListener('click',closeWork);$('viewer').addEventListener('cancel',event=>{event.preventDefault();closeWork()});
 $('refresh').addEventListener('click',()=>{if(busy)return;page=0;nextCursor=null;cursors.splice(1);loadPage(0)});
 $('previous').addEventListener('click',()=>loadPage(page-1));$('next').addEventListener('click',()=>{if(!nextCursor||busy)return;cursors[page+1]=nextCursor;loadPage(page+1)});

@@ -35,9 +35,10 @@ async function body(request){
   const bytes=new Uint8Array(size);let position=0;for(const part of parts){bytes.set(part,position);position+=part.byteLength}
   try{const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)||'{}');if(!result||typeof result!=='object'||Array.isArray(result))throw Error();return result}catch{throw Object.assign(Error('요청 형식을 확인해 주세요.'),{status:400})}
 }
-export function roomState(room,slides,canManage){
+export function roomState(room,slides,canManage,serverNow=Date.now()){
   const openPages=slides.flatMap((_,index)=>(room.open_mask&(1<<index))?[index+1]:[]);
-  return {code:room.code,name:room.name,boardVisibility:room.board_visibility==='class'?'class':'public',createdAt:room.created_at,openPages,screenLocked:room.screen_locked===1,maxPage:Math.max(0,...openPages),totalPages:slides.length,revision:room.revision,expiresAt:null,canManage,events:true};
+  const screenLockAt=null; // Ignore legacy automatic lock reservations.
+  return {code:room.code,name:room.name,boardVisibility:room.board_visibility==='class'?'class':'public',createdAt:room.created_at,openPages,screenLocked:room.screen_locked===1,screenLockAt,serverNow,maxPage:Math.max(0,...openPages),totalPages:slides.length,revision:room.revision,expiresAt:null,canManage,events:true};
 }
 export async function teacherSessionExpiry(request,db,now){
   const cookie=(request.headers.get('Cookie')||'').split(';').map(part=>part.trim()).find(part=>part.startsWith('lounge_teacher='))?.slice('lounge_teacher='.length);
@@ -80,10 +81,10 @@ export async function handleClassroom(request,env,slides,now=Date.now()){
         if(!Number.isInteger(limit)||limit<1||limit>50||(cursor&&(!match||!Number.isSafeInteger(Number(match[1])))))return json({error:'목록 요청을 확인해 주세요.'},400);
         const query=match?db.prepare('SELECT * FROM classrooms WHERE deleted_at IS NULL AND (created_at<?1 OR (created_at=?1 AND code<?2)) ORDER BY created_at DESC,code DESC LIMIT ?3').bind(Number(match[1]),match[2],limit+1):db.prepare('SELECT * FROM classrooms WHERE deleted_at IS NULL ORDER BY created_at DESC,code DESC LIMIT ?1').bind(limit+1);
         const {results}=await query.all(),page=results.slice(0,limit),last=page.at(-1);
-        return json({rooms:page.map(room=>roomState(room,slides,true)),authenticated:true,nextCursor:results.length>limit?last.created_at+':'+last.code:null});
+        return json({rooms:page.map(room=>roomState(room,slides,true,now)),authenticated:true,nextCursor:results.length>limit?last.created_at+':'+last.code:null});
       }
       const {results}=await db.prepare('SELECT * FROM classrooms WHERE deleted_at IS NULL ORDER BY created_at DESC,code DESC').all();
-      return json({rooms:results.map(room=>roomState(room,slides,true)),authenticated:true});
+      return json({rooms:results.map(room=>roomState(room,slides,true,now)),authenticated:true});
     }
     if(route==='/api/classroom'&&request.method==='POST'){
       if(!instructor)return json({error:'선생님 비밀번호를 확인한 뒤 입장해 주세요.'},401);
@@ -94,7 +95,7 @@ export async function handleClassroom(request,env,slides,now=Date.now()){
       for(let attempt=0;attempt<5;attempt++){
         const code=generateClassroomCode();
         const result=await db.prepare('INSERT OR IGNORE INTO classrooms (code,name,created_at,open_mask,revision,board_visibility) SELECT ?1,?2,(SELECT MAX(?3,COALESCE(MAX(created_at),0)+1) FROM classrooms),1,1,?4 WHERE (SELECT COUNT(*) FROM classrooms WHERE deleted_at IS NULL)<1000').bind(code,name,now,boardVisibility).run();
-        if(result.meta.changes){const room=await db.prepare('SELECT * FROM classrooms WHERE code=?1').bind(code).first();return json(roomState(room,slides,true),201)}
+        if(result.meta.changes){const room=await db.prepare('SELECT * FROM classrooms WHERE code=?1').bind(code).first();return json(roomState(room,slides,true,now),201)}
         const collision=await db.prepare('SELECT code FROM classrooms WHERE code=?1').bind(code).first();
         if(!collision)return json({error:'만들 수 있는 수업 수를 초과했어요.'},429);
       }
@@ -104,7 +105,7 @@ export async function handleClassroom(request,env,slides,now=Date.now()){
     if(!match)return json({error:'수업 참여 코드를 확인해 주세요.'},404);
     const code=match[1],room=await db.prepare('SELECT * FROM classrooms WHERE code=?1 AND deleted_at IS NULL').bind(code).first();
     if(!room)return json({error:'수업을 찾지 못했어요. 참여 코드를 확인해 주세요.'},404);
-    if(request.method==='GET')return json(roomState(room,slides,instructor));
+    if(request.method==='GET')return json(roomState(room,slides,instructor,now));
     if(!['PATCH','DELETE'].includes(request.method))return json({error:'지원하지 않는 요청이에요.'},405);
     if(!instructor)return json({error:'선생님으로 입장한 뒤 변경해 주세요.'},403);
     if(request.method==='DELETE'){
@@ -113,12 +114,11 @@ export async function handleClassroom(request,env,slides,now=Date.now()){
       return json({deleted:true,code});
     }
     const input=await body(request);let expression,value;
+    if(Object.hasOwn(input,'screenLockMinutes'))return json({error:'자동 잠금 기능이 종료되었습니다.'},410);
     if(Object.hasOwn(input,'screenLock')){
       if(typeof input.screenLock!=='boolean')return json({error:'화면 잠금 요청을 확인해 주세요.'},400);
-      // A rolling deployment may briefly reach an unmigrated database. Keep the
-      // existing classroom APIs usable; never pretend a screen lock was stored.
-      if(!Object.hasOwn(room,'screen_locked'))return json({error:'화면 잠금 준비가 완료되지 않았어요. 관리자에게 문의해 주세요.'},503);
-      await db.prepare('UPDATE classrooms SET screen_locked=?1,revision=revision+1 WHERE code=?2 AND deleted_at IS NULL').bind(input.screenLock?1:0,code).run();
+      if(!Object.hasOwn(room,'screen_lock_at')||!Object.hasOwn(room,'screen_locked'))return json({error:'자동 잠금 준비가 끝나지 않았어요. 잠시 뒤 다시 시도해 주세요.'},503);
+      await db.prepare('UPDATE classrooms SET screen_locked=?1,screen_lock_at=NULL,revision=revision+1 WHERE code=?2 AND deleted_at IS NULL').bind(input.screenLock?1:0,code).run();
     }else if(Object.hasOwn(input,'lockAll')){
       if(input.lockAll!==true)return json({error:'전체 잠금 요청을 확인해 주세요.'},400);expression='?1';value=0;
     }else if(Object.hasOwn(input,'page')){
@@ -130,6 +130,6 @@ export async function handleClassroom(request,env,slides,now=Date.now()){
     if(!Object.hasOwn(input,'screenLock'))await db.prepare('UPDATE classrooms SET open_mask='+expression+',revision=revision+1 WHERE code=?2 AND deleted_at IS NULL').bind(value,code).run();
     const updated=await db.prepare('SELECT * FROM classrooms WHERE code=?1 AND deleted_at IS NULL').bind(code).first();
     if(!updated)return json({error:'수업을 찾지 못했어요.'},404);
-    const snapshot=roomState(updated,slides,true);await notifyClassroom(env,snapshot);return json(snapshot);
+    const snapshot=roomState(updated,slides,true,now);await notifyClassroom(env,snapshot);return json(snapshot);
   }catch(error){console.error(JSON.stringify({event:'classroom-api-error',type:error.name||'Error'}));return json({error:error.status?error.message:'수업 정보를 저장하지 못했어요. 다시 시도해 주세요.'},error.status||500)}
 }

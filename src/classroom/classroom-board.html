@@ -19,6 +19,7 @@
 .board-heading-row .survey-link:hover{background:#8f4d2b;color:#fff;filter:brightness(.9)}
 .board-heading-row .survey-link:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
 @media(max-width:600px){.board-heading-row{gap:16px}.board-heading-row h1{flex-basis:100%}.board-heading-row .survey-link{font-size:15px;padding:11px 16px}}
+.viewer.is-expanded{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}.viewer.is-expanded .viewer-content{flex:1;height:auto;min-height:0}.viewer-actions{flex-wrap:wrap}.viewer-head>div:first-child{min-width:0}.viewer-foot{flex-shrink:0}.viewer-head{flex-shrink:0}.viewer-actions button{white-space:nowrap;min-height:44px}@media(max-width:650px){.viewer-head{flex-wrap:wrap}.viewer-actions{margin-left:auto}}
 </style>
 <script src="/class-board.js" defer></script>
 </head>
@@ -35,7 +36,7 @@
 <nav class="pagination" aria-label="작품 목록 페이지"><button id="previous" type="button" disabled>← 이전</button><span id="page">1 페이지</span><button id="next" type="button" disabled>다음 →</button></nav>
 <footer>수업 화면에서 게시판에 저장하면 이곳에 작품이 올라와요. 게시한 뒤에는 수정 내용을 업데이트할 수 있어요.</footer>
 </main>
-<dialog id="viewer" class="viewer" aria-labelledby="work-title"><div class="viewer-head"><div><h2 id="work-title">공유한 게임</h2><div id="work-by" class="viewer-by"></div></div><div class="viewer-actions"><div id="viewer-heart"></div><button id="close" type="button" aria-label="게임 닫기">닫기 ×</button></div></div><p id="viewer-heart-feedback" class="heart-feedback" role="status" aria-live="polite"></p><div id="play" class="viewer-content"></div><div class="viewer-foot"><p id="play-hint">게임 화면을 클릭한 뒤 조작해 보세요.</p><a id="download" class="button" hidden>HTML 다운로드 ↓</a></div></dialog>
+<dialog id="viewer" class="viewer" aria-labelledby="work-title"><div class="viewer-head"><div><h2 id="work-title">공유한 게임</h2><div id="work-by" class="viewer-by"></div></div><div class="viewer-actions"><div id="viewer-heart"></div><button id="enlarge" type="button" aria-pressed="false">크게 보기</button><button id="close" type="button" aria-label="게임 닫기">닫기 ×</button></div></div><p id="viewer-heart-feedback" class="heart-feedback" role="status" aria-live="polite"></p><div id="play" class="viewer-content"></div><div class="viewer-foot"><p id="play-hint">게임 화면을 클릭한 뒤 조작해 보세요.</p><a id="download" class="button" hidden>HTML 다운로드 ↓</a></div></dialog>
 <dialog id="manage-dialog" class="manage-dialog" aria-labelledby="manage-heading"><form id="manage-form"><h2 id="manage-heading">작품 제목 수정</h2><p id="manage-description"></p><label id="manage-title-label">작품 제목<input id="manage-title" type="text" maxlength="80" required autocomplete="off"></label><label id="manage-author-label">작성자 이름<input id="manage-author" maxlength="40" required autocomplete="off"></label><p id="manage-error" role="status" aria-live="polite"></p><div class="manage-dialog-actions"><button id="manage-cancel" type="button">취소</button><button id="manage-submit" type="submit">제목 저장</button></div></form></dialog>
 </body>
 </html>

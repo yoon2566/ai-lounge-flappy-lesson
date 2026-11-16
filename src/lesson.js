@@ -1,25 +1,19 @@
 'use strict';
-const $=id=>document.getElementById(id),data=JSON.parse($('deck-data').textContent),STORE='flappy-image-course-20261025-v1'+(new URLSearchParams(location.search).get('room')?':room:'+new URLSearchParams(location.search).get('room'):'');
+const $=id=>document.getElementById(id),data=JSON.parse($('deck-data').textContent),STORE='flappy-image-course-20261025-v1'+(new URLSearchParams(location.search).get('role')==='teacher'?':teacher':'')+(new URLSearchParams(location.search).get('room')?':room:'+new URLSearchParams(location.search).get('room'):'');
 const HOST='https://ai-lounge-flappy-lesson-20261025.yoon2566.workers.dev';
 /* IMAGE_ENCODING */
 /* GAME_IMAGE_GUARD */
 const DEMO={background:'background.webp',character:'bird-frame-1.webp',sprite:'bird-sprite.webp',item:'coin.webp'};
 const LABEL={background:'배경',character:'주인공',sprite:'주인공',item:'아이템',obstacle:'장애물'};
 let state={page:0,gameHTML:'',assets:{},urls:{},choices:{},rules:[],repair:0};
-try{Object.assign(state,JSON.parse(localStorage.getItem(STORE)||'{}'));}catch{}
-try{const saved=JSON.parse($('user-state')?.textContent||'null');if(saved)Object.assign(state,saved);}catch{}
-state.gameHTML=safeGameHTML(state.gameHTML);
-state.quizV2 ||= {answers:{},sentences:{}};
-if(!state.deckVersion){state.page=0;state.activities={};state.errorChecks={};state.deckVersion=3;}
-if(state.deckVersion!==4){state.page=0;state.deckVersion=4;}
-state.activities ||= {};state.errorChecks ||= {};state.studioInputs ||= {};
-state.page=Math.max(0,Math.min(data.slides.length-1,Number(state.page)||0));
-const linkedPage=location.hash.match(/^#slide=(\d+)$/);if(linkedPage)state.page=Math.max(0,Math.min(data.slides.length-1,Number(linkedPage[1])-1));
+let courseLoaded=false;
+/* COURSE_STORAGE */
+const courseStorage=createCourseStorage(STORE,text=>{$('save-state').textContent=text;if(text.includes('못했어요'))appendErrorReport($('save-state'),'save');});
 let animation=null,controller=null,currentFrame=null;
 /* CLASSROOM_CLIENT */
 function boardURL(){return HOST+'/board'+(classroom.room?'?room='+classroom.room:'');}
 function classroomAPI(url){return url+(classroom.room?'?room='+classroom.room:'');}
-function save(){try{localStorage.setItem(STORE,JSON.stringify(state));$('save-state').textContent='이 브라우저에 진행 상황을 저장했습니다.';}catch{$('save-state').textContent='완성한 파일은 내려받아 보관하세요.';}}
+function save(){return courseStorage.save(state);}
 function el(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
 function action(text,fn,primary=false,small=false){const b=el('button','action'+(primary?' primary':'')+(small?' small':''),text);b.type='button';b.onclick=fn;return b;}
 // Move the real step button, preserving its callback, validation and async state.
@@ -44,7 +38,13 @@ function flash(text){$('save-state').textContent=text;}
 function paintTitle(root,slide){const h=el('div','editable title'),title=slide.title,at=title.indexOf(slide.accent);if(at>=0){h.append(document.createTextNode(title.slice(0,at)),el('span','accent',slide.accent),document.createTextNode(title.slice(at+slide.accent.length)));}else h.textContent=title;root.append(h);}
 function makeLead(root,text){root.append(el('p','lead',text));}
 function content(root){const x=el('div','content');root.append(x);return x;}
-function setStatus(node,text,error=false){node.textContent=text;node.classList.toggle('error',error);}
+function appendErrorReport(node,stage){
+ const code='FL-'+stage.toUpperCase(),button=document.createElement('button'),note=document.createElement('span'),reportId=lessonRandomUUID();button.type='button';button.className='error-copy error-report';button.textContent='정환쌤에게 보내기';note.className='error-report-note';
+ button.onclick=async()=>{if(button.disabled)return;button.disabled=true;button.textContent='보내는 중…';const ua=navigator.userAgent,browser=/Edg\//.test(ua)?'edge':/Chrome\//.test(ua)?'chrome':/Firefox\//.test(ua)?'firefox':/Safari\//.test(ua)?'safari':'other';const payload={version:1,game:'flappy',code,stage,page:state.page+1,browser,viewport:innerWidth<600?'phone':innerWidth<1200?'tablet':'desktop',touch:navigator.maxTouchPoints>0,reportId};
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),12000);try{const response=await fetch('/api/error-report',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:abort.signal});const out=await response.json();if(!response.ok||!out.ok)throw Error(out.error||'보내지 못했어요. 잠시 뒤 다시 보내 주세요.');button.textContent='보냈어요';note.textContent=' 오류를 보냈어요. 입력은 그대로 두고 실패한 작업을 다시 시도해 주세요.';}catch(error){button.disabled=false;button.textContent='정환쌤에게 보내기';note.textContent=' '+(error.name==='AbortError'?'전송이 늦어지고 있어요. 다시 보내 주세요.':error.message);}finally{clearTimeout(timeout)}};
+ node.append(document.createTextNode(' (오류 번호 '+code+') '),button,note);
+}
+function setStatus(node,text,error=false){node.textContent=text;node.classList.toggle('error',error);if(error)appendErrorReport(node,node.closest('.share-slide')?'publish':'generate');}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('파일을 읽지 못했습니다.'));r.readAsDataURL(file);});}
 function loadImage(src){return new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin='anonymous';let settled=false;const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);im.onload=im.onerror=null;error?reject(error):resolve(im);};const timer=setTimeout(()=>finish(Error('이미지 연결이 지연되고 있어요. 다시 시도해 주세요.')),15000);im.onload=()=>{if(!im.naturalWidth)return finish(Error('그림 파일을 읽지 못했습니다.'));Promise.resolve(im.decode?.()).then(()=>finish(),()=>finish(Error('그림 파일을 읽지 못했습니다.')));};im.onerror=()=>finish(Error('이미지를 불러오지 못했습니다. 주소와 파일을 확인해 주세요.'));im.src=src;});}
 function download(name,blob){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
@@ -68,8 +68,8 @@ function gameDialog(html,title,mode){
  const gameSize=sourceGame?[320,525]:canvasWidth>0&&canvasHeight>0&&Number.isFinite(canvasWidth)&&Number.isFinite(canvasHeight)?[canvasWidth,canvasHeight]:null;
  viewport.append(frame);const bar=el('div','actions game-toolbar');
  bar.append(action('닫기',()=>closeDialog(d)));
- bar.append(action('HTML 다운로드',()=>download('내가_만든_플래피게임.html',new Blob([safeGameHTML(html)],{type:'text/html;charset=utf-8'}))));
- const hint=el('p','game-status');hint.setAttribute('role','status');const reload=()=>mountGameFrame(frame,html,status=>{hint.textContent=gameStatusText(status);hint.classList.toggle('error',status.errors.length>0);});bar.append(action('다시 불러오기',reload));d.append(viewport,hint,bar);reload();d.addEventListener('close',()=>frame._gameCleanup?.(),{once:true});
+ bar.append(action('HTML 다운로드',async()=>{try{hint.textContent='오프라인 파일을 준비하고 있어요…';await downloadOfflineGame(html);hint.textContent='그림을 담은 HTML을 내려받았어요.';}catch(error){hint.textContent=error.message;appendErrorReport(hint,'save')}}));
+ const hint=el('p','game-status');hint.setAttribute('role','status');const reload=()=>mountGameFrame(frame,html,status=>{hint.textContent=gameStatusText(status);hint.classList.toggle('error',status.errors.length>0);if(status.errors.length)appendErrorReport(hint,'runtime');});bar.append(action('다시 불러오기',reload));d.append(viewport,hint,bar);reload();d.addEventListener('close',()=>frame._gameCleanup?.(),{once:true});
  if(sourceGame&&html.includes('flappy-ranking'))registerRankFrame(frame);
  function fitGame(){if(!gameSize)return;const {width:w,height:h}=viewport.getBoundingClientRect();if(!w||!h)return;const [gw,gh]=gameSize,scale=Math.min(w/gw,h/gh);frame.classList.add('source-game-zoom');frame.style.width=gw+'px';frame.style.height=gh+'px';frame.style.transform='translate(-50%,-50%) scale('+scale+')';}
  const observer=new ResizeObserver(fitGame);observer.observe(viewport);d.addEventListener('close',()=>observer.disconnect(),{once:true});
@@ -111,7 +111,7 @@ function assetPrompt(kind,subject){
  if(kind==='character'||kind==='sprite'){const character=kind==='character'?subject:state.choices.character||'노란 몸과 파란 날개의 작은 새';const motion=kind==='sprite'?subject:/날개|새/.test(character)?'날개를 위로 올린 모습 / 아래로 내린 모습':/공룡|동물/.test(character)?'다리를 앞으로 뻗은 모습 / 뒤로 뻗은 모습':/로봇/.test(character)?'추진기가 약하게 켜진 모습 / 강하게 켜진 모습':'몸을 살짝 움츠린 모습 / 편 모습';return '주인공: '+character+'\n움직임: '+motion+'\n가로로 긴 16:9 그림 한 장에 같은 주인공의 두 동작을 함께 만들어 줘. 그림을 같은 크기의 가로 두 칸으로 나누고 한 칸에 주인공 하나씩 배치해 줘. 두 칸 모두 오른쪽을 바라보게 해 줘. 몸 크기·위치·색·눈의 위치는 같게 유지하고 움직이는 부분만 바꿔 줘. 좌우로 뒤집지 말고 전신이 잘리지 않게 해 줘. 칸 구분선과 글자는 넣지 마.\n'+style+'\n'+key;}
  return '모을 아이템: '+subject+'\n아이템 하나를 1:1 비율의 정사각형 그림 가운데에 크게 그려 줘. 작게 보여도 알아보기 쉬워야 해. 게임의 다른 그림과 어울리는 2D 픽셀 그림체를 쓰되 주인공 자체는 추가하지 마. 직접 지정한 아이템 색을 우선해 줘.\n'+style+'\n'+key;
 }
-function applyPrompt(kind,url){const a=state.assets.sprite||{},width=a.width||512,height=a.height||256,interval=Math.max(0.1,Math.min(0.7,Number(state.spriteInterval)||0.3)).toFixed(1);const common='그림만 교체해 줘. 현재 HTML에 구현된 점수 증가량·상승·중력·충돌·재시작·장애물 종류·시간 제한·화면 크기를 그대로 유지해 줘. 학생이 앞에서 바꾼 규칙을 수업 기본값으로 되돌리지 마. 이번 최종 요청에서 명시적으로 바꾸는 부분만 변경해 줘. 이미지 로딩이 끝난 뒤 그리기와 시작 버튼을 활성화해 줘. 준비 화면에서도 적용한 그림을 볼 수 있게 해 줘. 그림의 픽셀을 분석하지 말고 몸통에 맞는 단순한 충돌 상자를 사용해 줘. 이미지 로드 실패는 화면에 알려 줘. 수정한 전체 HTML을 html 코드블록 하나로 제공해 줘.';if(kind==='background')return `현재 게임의 배경을 다음 이미지 URL로 바꿔 줘.\n배경 URL: ${url}\n게임 화면을 채우고 왼쪽으로 천천히 반복되게 해 줘. 높이에 맞춰 그린 이미지 너비를 기준으로 반복해서 경계에서 튀지 않게 해 줘.\n${common}`;if(kind==='sprite')return `현재 게임의 주인공을 다음 투명 WebP 스프라이트로 바꿔 줘.\n주인공 URL: ${url}\n전체 크기는 ${width}×${height}px, 가로 2칸이야. 한 프레임은 ${Math.floor(width/2)}×${height}px야. 두 칸 모두 오른쪽을 보고 있어. 왼쪽 칸과 오른쪽 칸을 ${interval}초(${Math.round(Number(interval)*1000)}밀리초)마다 번갈아 잘라 그려 줘. 전체 이미지를 한 번에 그리지 마. 게임 화면에서 주인공의 기존 표시 크기를 유지하고, 이미지 비율이 찌그러지지 않게 한 프레임씩 그려 줘. 주인공의 몸 위치가 흔들리지 않게 하고, 투명 여백을 제외한 몸 중심으로 충돌을 계산해 줘.\n${common}`;if(kind==='obstacle')return `현재 게임의 장애물 그림을 다음 투명 WebP로 바꿔 줘.\n장애물 URL: ${url}\n기존 장애물 생성·이동·충돌 판정은 유지하고 그림만 바꿔 줘. 이미지 전체가 아닌 실제 몸 영역으로 충돌을 계산해 줘.\n${common}`;return `현재 게임에서 모으는 아이템의 그림만 다음 투명 WebP 이미지로 바꿔 줘.\n아이템 URL: ${url}\n아이템을 얻는 조건·사라지는 동작·점수 증가량은 현재 HTML의 규칙을 유지해 줘. 작아도 잘 보이는 크기로 그려 줘.\n${common}`;}
+function applyPrompt(kind,url){const a=state.assets.sprite||{},width=a.width||512,height=a.height||256,interval=Math.max(0.1,Math.min(0.7,Number(state.spriteInterval)||0.3)).toFixed(1);const common='그림만 교체해 줘. 현재 HTML에 구현된 점수 증가량·상승·중력·충돌·재시작·장애물 종류·시간 제한·화면 크기를 그대로 유지해 줘. 학생이 앞에서 바꾼 규칙을 수업 기본값으로 되돌리지 마. 이번 최종 요청에서 명시적으로 바꾸는 부분만 변경해 줘. 이미지 로딩이 끝난 뒤 그리기와 시작 버튼을 활성화해 줘. 준비 화면에서도 적용한 그림을 볼 수 있게 해 줘. 그림의 픽셀을 분석하지 말고 몸통에 맞는 단순한 충돌 상자를 사용해 줘. 이미지 로드 실패는 화면에 알려 줘. 수정한 전체 HTML을 html 코드블록 하나로 제공해 줘.';if(kind==='background')return `현재 게임의 배경을 다음 이미지 URL로 바꿔 줘.\n배경 URL: ${url}\n게임 화면을 채우고 왼쪽으로 천천히 반복되게 해 줘. 높이에 맞춰 그린 이미지 너비를 기준으로 반복해서 경계에서 튀지 않게 해 줘.\n${common}`;if(kind==='sprite')return `현재 게임의 주인공을 다음 투명 WebP 스프라이트로 바꿔 줘.\n주인공 URL: ${url}\n전체 크기는 ${width}×${height}px, 가로 2칸이야. 한 프레임은 ${Math.floor(width/2)}×${height}px야. 두 칸 모두 오른쪽을 보고 있어. 왼쪽 칸과 오른쪽 칸을 ${interval}초(${Math.round(Number(interval)*1000)}밀리초)마다 번갈아 잘라 그려 줘. 전체 이미지를 한 번에 그리지 마. 게임 화면에서 주인공의 기존 표시 크기를 유지하고, 이미지 비율이 찌그러지지 않게 한 프레임씩 그려 줘. 주인공의 몸 위치가 흔들리지 않게 하고, 투명 여백을 제외한 몸 중심으로 충돌을 계산해 줘.\n${common}`;if(kind==='obstacle')return `현재 게임의 장애물 그림을 다음 투명 WebP로 바꿔 줘.\n장애물 URL: ${url}\n기존 장애물 생성·이동·충돌 판정은 유지하고 그림만 바꿔 줘. 이미지 전체가 아닌 실제 몸 영역으로 충돌을 계산해 줘.\n${common}`;return `다음 투명 WebP 이미지를 현재 게임에서 모으는 아이템으로 적용해 줘.\n아이템 URL: ${url}\n현재 HTML에 모으는 아이템이 이미 있으면 그림만 교체하고, 얻는 조건·사라지는 동작·점수 증가량은 현재 규칙을 그대로 유지해 줘.\n모으는 아이템이 전혀 없는 게임이라면 기존 기둥·장애물·기둥 통과 점수·비행 물리·충돌·재시작을 그대로 둔 채, 이 이미지의 수집물만 추가해 줘. 플레이 중 도달 가능한 위치에 반복해서 나타나고 주인공이 닿으면 사라지며 기존 점수에 1점만 더해 줘. 기존 점수 계산을 대체하지 마. 시간 제한·목표 개수·승리 조건은 추가하지 마.\n작아도 잘 보이는 크기로 그리고 준비 화면에도 아이템 예시를 보여 줘.\n${common.replace('그림만 교체해 줘.','위 조건에서 명시한 아이템 적용만 바꿔 줘.')}`;}
 function normalizeTransparent(source,kind){
  const ctx=source.getContext('2d',{willReadFrequently:true}),w=source.width,h=source.height,rgba=ctx.getImageData(0,0,w,h).data,count=kind==='sprite'?2:1,cell=Math.floor(w/count),parts=[];
  for(let f=0;f<count;f++){const info={x0:cell,y0:h,x1:0,y1:0,hist:new Map()};for(let y=0;y<h;y++)for(let x=0;x<cell;x++){const i=(y*w+f*cell+x)*4;if(rgba[i+3]<128)continue;info.x0=Math.min(info.x0,x);info.y0=Math.min(info.y0,y);info.x1=Math.max(info.x1,x+1);info.y1=Math.max(info.y1,y+1);const key=((rgba[i]>>4)<<8)|((rgba[i+1]>>4)<<4)|(rgba[i+2]>>4);const v=info.hist.get(key)||{n:0,x:0,y:0};v.n++;v.x+=x;v.y+=y;info.hist.set(key,v);}if(info.x1<=info.x0)throw Error('비어 있는 프레임이 있습니다. 두 동작이 들어 있는 그림을 선택해 주세요.');parts.push(info);}
@@ -200,6 +200,7 @@ function buildSlide(slide){
 }
 function fit(){const root=$('slide-content').firstElementChild;if(!root)return;const wrap=$('slide-wrap'),scale=wrap.clientWidth/1280,nav=$('slide-next');root.style.transform='scale('+scale+')';wrap.style.setProperty('--next-space-bottom',Math.max(112,Math.ceil(((nav?.offsetHeight||0)+wrap.clientHeight*.044+8)/scale))+'px');wrap.style.setProperty('--next-space-right',Math.max(292,Math.ceil(((nav?.offsetWidth||0)+wrap.clientWidth*.047+16)/scale))+'px');const title=root.querySelector('.title');let size=root.classList.contains('cover')?99:92;title.style.fontSize=size+'px';while((title.scrollWidth>title.clientWidth+1||title.scrollHeight>title.clientHeight+1)&&size>57)title.style.fontSize=(--size)+'px';root.querySelectorAll('.goal-text').forEach(x=>{let n=44;x.style.fontSize=n+'px';while(x.scrollHeight>x.clientHeight+1&&n>32)x.style.fontSize=(--n)+'px';});root.querySelectorAll('.quiz-options .action').forEach(button=>{let n=25;button.style.fontSize=n+'px';while(button.scrollWidth>button.clientWidth+1&&n>18)button.style.fontSize=(--n)+'px';});}
 function render(){
+ if(!courseLoaded)return;
  if(classroom.room&&!classroom.isTeacher&&!canVisitPage(state.page)){updateClassroomNavigation();return;}
  if(animation){clearInterval(animation);animation=null;}currentFrame?._gameCleanup?.();currentFrame=null;
  const slide=data.slides[state.page],root=buildSlide(slide);
@@ -208,11 +209,23 @@ function render(){
  $('page-number').value=state.page+1;$('page-total').textContent='/ '+data.slides.length;$('previous').disabled=state.page===0;$('next').disabled=state.page===data.slides.length-1;
  updateClassroomNavigation();document.title=slide.title.replace(/\n/g,' ')+' · AI 셰르파 2차';fit();requestAnimationFrame(fit);
 }
-function go(page){if(!canVisitPage(page)){showClassroomBrake();return;}if(page<0||page>=data.slides.length)return;state.page=page;save();render();}
+function go(page){if(!courseLoaded)return;if(!canVisitPage(page)){showClassroomBrake();return;}if(page<0||page>=data.slides.length)return;state.page=page;save();render();}
 $('previous').onclick=()=>stepPage(-1);$('next').onclick=()=>stepPage(1);$('page-number').oninput=event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=data.slides.length)go(n-1);};$('page-number').onchange=()=>{$('page-number').value=state.page+1;};
 $('open-haiku').onclick=()=>window.open('https://haiku-effort-chat.yoon2566.workers.dev/','_blank','noopener');
 $('save-course').onclick=async()=>{let clone;try{if(document.documentElement.dataset.splitAssets){flash('수업 파일을 준비하고 있어요…');const response=await fetch('/course-download.html');if(!response.ok)throw Error('수업 파일을 불러오지 못했습니다. 다시 시도해 주세요.');clone=new DOMParser().parseFromString(await response.text(),'text/html').documentElement;}else clone=document.documentElement.cloneNode(true);}catch(error){flash(error.message);return;}clone.querySelectorAll('.lesson-dialog,.prompt-dialog').forEach(x=>x.remove());clone.querySelector('#slide-content').replaceChildren();let saved=clone.querySelector('#user-state');if(!saved){saved=document.createElement('script');saved.id='user-state';saved.type='application/json';clone.querySelector('body').insertBefore(saved,clone.querySelector('body > script:last-of-type'));}saved.textContent=JSON.stringify(state).replace(/</g,'\\u003c');download('AI이미지로_내게임만들기_수업'+data.slides.length+'장.html',new Blob(['<!doctype html>\n'+clone.outerHTML],{type:'text/html;charset=utf-8'}));};
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/^#slide=(\d+)$/);if(m)go(Number(m[1])-1);});
 document.addEventListener('keydown',event=>{if(event.isComposing||event.ctrlKey||event.metaKey||event.altKey||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT','BUTTON'].includes(event.target.tagName))return;if(currentFrame&&['Space','ArrowUp'].includes(event.code)){event.preventDefault();if(!event.repeat)currentFrame.contentWindow.postMessage({channel:'flappy-lesson',command:'tap'},'*');return;}if(['ArrowRight','PageDown'].includes(event.key)){event.preventDefault();stepPage(1);}if(['ArrowLeft','PageUp'].includes(event.key)){event.preventDefault();stepPage(-1);}if(event.key==='Home')edgePage(false);if(event.key==='End')edgePage(true);if(event.key.toLowerCase()==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.().catch(()=>{});});
-window.addEventListener('resize',fit);document.fonts.ready.then(fit);render();connectClassroom();
+window.addEventListener('resize',fit);document.fonts.ready.then(fit);
+const courseReady=(async()=>{
+Object.assign(state,await courseStorage.load());
+try{const saved=JSON.parse($('user-state')?.textContent||'null');if(saved)Object.assign(state,saved);}catch{}
+state.gameHTML=safeGameHTML(state.gameHTML);
+state.quizV2 ||= {answers:{},sentences:{}};
+if(!state.deckVersion){state.page=0;state.activities={};state.errorChecks={};state.deckVersion=3;}
+if(state.deckVersion!==4){state.page=0;state.deckVersion=4;}
+state.activities ||= {};state.errorChecks ||= {};state.studioInputs ||= {};
+state.page=Math.max(0,Math.min(data.slides.length-1,Number(state.page)||0));
+const linkedPage=location.hash.match(/^#slide=(\d+)$/);if(linkedPage)state.page=Math.max(0,Math.min(data.slides.length-1,Number(linkedPage[1])-1));
+await courseStorage.migrate(state);courseLoaded=true;render();connectClassroom();
+})();
 

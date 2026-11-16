@@ -1,6 +1,7 @@
 import {handleClassroom,teacherSessionExpiry} from './classroom/classroom-cloud.mjs';
 import {handleClassroomBoard,handleClassroomWorkManagement,handleAllWorkManagement} from './classroom/classroom-board-api.mjs';
 export {ClassroomEvents} from './classroom/classroom-events.mjs';
+import {handleErrorReport} from './error-report-api.mjs';
 import {handleBoard} from './board-api.mjs';
 import {slides} from './course-data.mjs';
 import {handleRankings} from './rankings.mjs';
@@ -11,7 +12,8 @@ const json = (data,status=200) => Response.json(data,{status,headers:{'Cache-Con
 function limited(request,kind){
   const minute=Math.floor(Date.now()/60000),ip=request.headers.get('CF-Connecting-IP')||'local';
   if(buckets.size>5000)for(const [key,value] of buckets)if(value.minute<minute)buckets.delete(key);
-  for(const [key,max] of [[kind+':'+ip,6000],[kind+':all',5000]]){
+  const limits=kind==='ai'?[[kind+':'+ip,300],[kind+':room:'+new URL(request.url).searchParams.get('room'),180],[kind+':all',3000]]:[[kind+':'+ip,6000],[kind+':all',5000]];
+  for(const [key,max] of limits){
     let entry=buckets.get(key);if(!entry||entry.minute!==minute)entry={minute,count:0};
     buckets.set(key,entry);if(++entry.count>max)return true;
   }
@@ -28,6 +30,7 @@ async function readLimited(request,limit){
 export default {async fetch(request,env){
   const url=new URL(request.url);
   const path=url.pathname;
+  if(path==='/api/error-report')return handleErrorReport(request,env);
   const events=/^\/api\/classroom\/([0-9]{6})\/events$/.exec(path);
   if(events){
     if(request.method!=='GET'||request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'실시간 연결을 확인해 주세요.'},426);
@@ -53,7 +56,7 @@ export default {async fetch(request,env){
     if(request.method!=='POST')return json({error:'POST 요청만 가능합니다.'},405);
     if(!sameOrigin(request,url))return json({error:'배포된 수업 화면에서 실행해 주세요.'},403);
     if(!['/api/chat','/api/assets'].includes(url.pathname))return json({error:'없는 기능입니다.'},404);
-    if(url.searchParams.has('room')){const room=url.searchParams.get('room');if(!/^[0-9]{6}$/.test(room||'')||!await env.CLASSROOM_DB.prepare('SELECT code FROM classrooms WHERE code=?1 AND deleted_at IS NULL').bind(room).first())return json({error:'참여 코드를 확인해 주세요.'},404);}
+    if(url.pathname==='/api/chat'||url.searchParams.has('room')){const room=url.searchParams.get('room');if(!/^[0-9]{6}$/.test(room||'')||!await env.CLASSROOM_DB.prepare('SELECT code FROM classrooms WHERE code=?1 AND deleted_at IS NULL').bind(room).first())return json({error:'참여 코드를 확인해 주세요.'},404);}
     const kind=url.pathname==='/api/assets'?'upload':'ai';
     if(limited(request,kind))return json({error:'요청이 많습니다. 1분 뒤 다시 실행해 주세요.'},429);
     try{

@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS classrooms (
   created_at INTEGER NOT NULL,
   open_mask INTEGER NOT NULL DEFAULT 1,
   screen_locked INTEGER NOT NULL DEFAULT 0,
+  screen_lock_at INTEGER,
   revision INTEGER NOT NULL DEFAULT 1,
   board_visibility TEXT NOT NULL DEFAULT 'public' CHECK (board_visibility IN ('class','public')),
   deleted_at INTEGER

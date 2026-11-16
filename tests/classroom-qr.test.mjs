@@ -81,13 +81,13 @@ try{
     await t.screenshot({path:path.join(out,`overlay-${width}.png`)});screenshots.push({width,height,decoded:displayDecoded.data,...metrics});
   }
   pass('1440·1180·820·390px 실제 화면 QR 디코드·카드/닫기 화면 안·버튼 칩 일치');
-  await t.locator('#classroom-qr-close').click();await closedQR();await openQR();await t.keyboard.press('Escape');await closedQR();await openQR();await t.mouse.click(2,2);await closedQR();assert.equal(qrRequests.length,1);pass('닫기 버튼·Esc·바깥 클릭·초점 복귀·재열기 라이브러리 재요청 없음');
+  await t.locator('#classroom-qr-close').click();await closedQR();await openQR();await t.keyboard.press('Escape');assert(await t.locator('#classroom-qr-dialog').isVisible());await t.keyboard.press('Enter');assert(await t.locator('#classroom-qr-dialog').isVisible());await t.mouse.click(2,2);assert(await t.locator('#classroom-qr-dialog').isVisible());await t.locator('#classroom-qr-close').click();await closedQR();assert.equal(qrRequests.length,1);pass('닫기 버튼만 닫힘·Esc/Enter/바깥 클릭 유지·초점 복귀·재열기 라이브러리 재요청 없음');
 
   await s.goto(studentURL);await s.waitForFunction(()=>document.querySelector('#slide-content .slide'));await s.waitForFunction(()=>!document.getElementById('classroom-screen-overlay')?.open);assert.equal(await s.locator('#page-number').inputValue(),'1');assert.equal(await s.locator('#classroom-role').innerText(),'학생');assert.equal(await s.locator('#classroom-code').innerText(),'코드 '+room);assert.equal(await s.locator('#classroom-qr-open').isVisible(),false);assert.equal(await s.locator('#classroom-qr-dialog').count(),0);assert.equal(await s.locator('#classroom-page-lock').isVisible(),false);
   pass('QR 주소에서 코드 입력 없이 같은 수업 학생 입장·교사용 QR/제어 숨김');
   await t.setViewportSize({width:1440,height:900});
   await t.locator('#classroom-page-lock').click();await s.locator('#classroom-waiting').waitFor({state:'visible'});assert.equal(await t.locator('#classroom-page-lock').innerText(),'이 페이지 보이기');
-  await t.locator('#classroom-page-lock').click();await s.waitForFunction(()=>document.getElementById('classroom-waiting').hidden);assert.equal(await t.locator('#classroom-page-lock').innerText(),'이 페이지 숨기기');
+  await t.locator('#classroom-page-lock').click();await s.waitForFunction(()=>document.getElementById('classroom-waiting').hidden);await t.waitForFunction(()=>document.getElementById('classroom-page-lock').textContent==='이 페이지 숨기기');
   await t.locator('#classroom-open-all').click();await s.waitForFunction(()=>!document.getElementById('next').disabled);await s.locator('#page-number').fill('5');await s.locator('#page-number').press('Tab');await s.frameLocator('.play-frame').locator('canvas').waitFor();
   await t.locator('#classroom-lock-all').click();await s.locator('#classroom-waiting').waitFor({state:'visible'});assert.equal(await s.locator('iframe').count(),0);
   await t.locator('#classroom-open-all').click();await s.waitForFunction(()=>document.getElementById('classroom-waiting').hidden&&!document.getElementById('next').disabled);pass('기존 열림/잠김·전체 잠그기·전체 열기·학생 실시간 반영');
@@ -104,9 +104,9 @@ try{
   const pc=await context({storageState:auth}),p=await pc.newPage();let pendingRequests=0,releaseVendor,markIntercepted;
   const gate=new Promise(resolve=>{releaseVendor=resolve}),intercepted=new Promise(resolve=>{markIntercepted=resolve});
   await p.route('**/vendor/qrcode-generator-*.js',async route=>{pendingRequests++;markIntercepted();await gate;await route.continue();});
-  await p.goto(t.url());await p.locator('#classroom-qr-open').click();await intercepted;await p.keyboard.press('Escape');await closedQR(p);
+  await p.goto(t.url());await p.locator('#classroom-qr-open').click();await intercepted;await p.locator('#classroom-qr-close').click();await closedQR(p);
   await p.locator('#classroom-qr-open').click();releaseVendor();await p.locator('#classroom-qr-canvas').waitFor({state:'visible'});assert.equal(pendingRequests,1);await pc.close();
-  pass('QR 라이브러리 실패 후 재시도·로딩 중 Esc 후 재열기 정상');
+  pass('QR 라이브러리 실패 후 재시도·로딩 중 닫기 후 재열기 정상');
   assert.deepEqual(errors,[]);assert.deepEqual(externalRequests,[]);pass('브라우저 오류 0건·외부 요청 0건·운영 쓰기 0건');
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({passed:results.length,results,origin,room,studentURL,release,decoder:'jsQR 1.4.0 (test only)',errorCorrection:'M',quietZoneModules:4,qrRequests,screenshots,errors,externalRequests,productionWrites:0},null,2));
 }finally{if(browser)await browser.close();await mf.dispose();}

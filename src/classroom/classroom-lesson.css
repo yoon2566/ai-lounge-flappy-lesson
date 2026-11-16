@@ -21,6 +21,7 @@
   .classroom-header{padding:0 10px;gap:8px}
   .classroom-header .classroom-banner{font-size:11px}
   .classroom-role{display:none}
+  .classroom-teacher #classroom-board-link{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .classroom-header button{font-size:10px;padding:4px 6px}
   .classroom-back{font-size:11px}
   .classroom-lock-controls{bottom:calc(100% + 9px);gap:6px}
@@ -35,8 +36,8 @@
 .classroom-header[hidden],.classroom-lock-controls[hidden],.classroom-waiting-panel[hidden]{display:none}.classroom-header a{font-size:12px;color:#513a2b}.classroom-waiting-panel{z-index:10}
 
 .classroom-entry-actions{display:flex;align-items:center;gap:9px;flex:none}
-.classroom-header #classroom-qr-open{background:#fff}
-#classroom-qr-open[hidden]{display:none}
+.classroom-header .classroom-entry-button{background:#fff}
+.classroom-entry-button[hidden]{display:none}
 .classroom-qr-card{--qr-size:min(62vh,62vw,640px,calc(100dvh - 300px),calc(100vw - 112px));box-sizing:border-box;width:calc(var(--qr-size) + 80px);max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);margin:auto;padding:40px;border:0;border-radius:24px;background:#fff;color:#0f172a;font-family:inherit;text-align:center;overflow:auto}
 .classroom-qr-card[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 .classroom-qr-card::backdrop{background:rgba(15,23,42,0.85)}
@@ -76,3 +77,15 @@
 .classroom-open-all:hover{background:#2f9e44}
 .classroom-lock-all:hover{background:#e5484d}
 .classroom-screen-lock:hover{background:#111111}
+
+/* Readable touch targets and bounded QR content on desktop/tablet. */
+.classroom-header{min-height:56px;height:auto;padding-top:4px;padding-bottom:4px}
+.classroom-header button,.classroom-header a{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.classroom-header button{font-size:12px}
+.classroom-qr-card{min-width:min(440px,calc(100vw - 32px));position:fixed}
+.classroom-qr-card>*{max-width:100%;min-width:0;box-sizing:border-box}
+#classroom-qr-code{font-size:clamp(24px,4vw,48px);letter-spacing:2px}
+#classroom-qr-help{overflow-wrap:anywhere}
+@media(max-width:700px){.classroom-header{flex-wrap:wrap;gap:4px 8px}.classroom-header .classroom-banner{flex-basis:45%}.classroom-entry-actions{margin-left:auto}.with-classroom .stage{padding-top:108px}.classroom-teacher .stage{padding-top:152px}.with-classroom .slide-wrap{width:min(calc(100vw - 20px),calc((100dvh - 208px)*16/9))}.classroom-teacher .slide-wrap{width:min(calc(100vw - 20px),calc((100dvh - 252px)*16/9))}}
+
+.open-page-choices{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:min(600px,90vw)}.open-page-choices button{min-height:44px;min-width:48px}.classroom-reauth{color:inherit;text-decoration:underline;display:inline-flex;align-items:center;min-height:44px}.lesson-leave-dialog{max-width:calc(100vw - 32px);border:2px solid #071625;border-radius:16px;padding:24px}.lesson-leave-dialog input{width:80px;min-height:44px}.lesson-leave-dialog button{min-height:44px;margin:8px 4px;padding:8px 20px}

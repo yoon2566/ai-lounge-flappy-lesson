@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const edit=(p,fn)=>fs.writeFileSync(p,fn(fs.readFileSync(p,'utf8')));
+for(const name of ['classroom-survey-qr.test.mjs','search-repost-qr.test.mjs'])edit('tests/'+name,s=>s.replace("else await t.locator('#classroom-qr-close').click();", "if(method!=='button')assert(await t.locator('#classroom-qr-dialog').isVisible());\n    await t.locator('#classroom-qr-close').click();").replace("Survey close button, Escape, backdrop and focus restoration", "Survey ignores Escape/backdrop; close button and focus restoration"));
+edit('tests/classroom-qr.test.mjs',s=>s.replace("await t.keyboard.press('Escape');await closedQR();await openQR();await t.mouse.click(2,2);await closedQR();", "await t.keyboard.press('Escape');assert(await t.locator('#classroom-qr-dialog').isVisible());await t.keyboard.press('Enter');assert(await t.locator('#classroom-qr-dialog').isVisible());await t.mouse.click(2,2);assert(await t.locator('#classroom-qr-dialog').isVisible());await t.locator('#classroom-qr-close').click();await closedQR();").replace("await p.keyboard.press('Escape');await closedQR(p);", "await p.locator('#classroom-qr-close').click();await closedQR(p);").replace('닫기 버튼·Esc·바깥 클릭·초점 복귀','닫기 버튼만 닫힘·Esc/Enter/바깥 클릭 유지·초점 복귀').replace('로딩 중 Esc 후','로딩 중 닫기 후'));
+edit('tests/classroom-board-button.test.mjs',s=>{const a=s.indexOf('  const board=t.locator'),b=s.indexOf('  for(const open of [true,false])',a);s=s.slice(0,a)+`  const board=t.locator('#classroom-board-link');
+  assert.equal(await board.innerText(),'작품 게시판');
+  assert.equal(await board.getAttribute('href'),'/board?room='+room);
+  pass('Current teacher board link targets its room');
+`+s.slice(b);return s.replace("assert.equal(await s.locator('#classroom-board-open').isVisible(),false);","assert.equal(await s.locator('#classroom-board-open').count(),0);")});
+edit('tests/run-save-fix-regressions.mjs',s=>s.replace("release=baseline?'storage-cleanup-20261113':'save-fix-20261113'", "release=process.env.REGRESSION_RELEASE||(baseline?'storage-cleanup-20261113':'save-fix-20261113')"));

@@ -103,3 +103,5 @@
 
 /* Flappy brown identity across lesson actions and dialogs. */
 .action.primary,.slide-next,.quiz-primary{background:#8b4f2f;border-color:#8b4f2f;color:#fffaf3}.action.primary:hover:enabled,.slide-next:hover:enabled,.quiz-primary:hover:enabled{background:#6c3c24;border-color:#6c3c24;color:#fffaf3}body{background:#eadbcc}button:focus-visible,input:focus-visible,textarea:focus-visible{outline-color:#bd8b62}.cover-start{background:transparent!important}
+
+.share-slide .content{gap:12px;overflow:auto}.share-slide .share-form{flex:none;overflow:visible}.share-slide .inline-status{flex:none;max-height:none;overflow:visible;padding:8px 0}.share-slide .flow-footer{flex:none;margin-top:0}.error-copy{font:inherit;font-size:14px;min-height:40px;padding:6px 10px;pointer-events:auto;border:1px solid #b38a64;border-radius:6px;background:#fffaf3;color:#513a2b}.save-state:has(.error-copy){display:block;max-width:min(420px,calc(100vw - 32px));bottom:70px;padding:12px;background:#fffaf3;border:1px solid #b38a64;border-radius:8px;z-index:22;pointer-events:auto}
