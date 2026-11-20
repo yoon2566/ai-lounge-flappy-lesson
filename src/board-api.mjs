@@ -1,4 +1,4 @@
-import {invalidBoardText} from './board-text-policy.mjs';
+import {invalidBoardText,validBoardNickname,BOARD_NICKNAME_ERROR} from './board-text-policy.mjs';
 const PAGE_SIZE=20,MAX_HTML_BYTES=1500000,MAX_BODY_BYTES=3200000;
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -36,12 +36,12 @@ export async function handleBoard(request,env){
       if(request.headers.get('Origin')!==url.origin)return json({error:'수업 사이트에서 공유해 주세요.'},403);
       if(!(request.headers.get('Content-Type')||'').toLowerCase().startsWith('application/json'))return json({error:'공유 형식을 확인해 주세요.'},415);
       const input=await readBody(request);
-      if(typeof input?.author!=='string'||!input.author.trim()||input.author.trim().length>40)return json({error:'이름 또는 닉네임을 40자 이내로 적어 주세요.'},400);
+      if(!validBoardNickname(input?.author))return json({error:BOARD_NICKNAME_ERROR},400);
       if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>80)return json({error:'작품 제목을 80자 이내로 적어 주세요.'},400);
       if(typeof input.html!=='string'||!/<html(?:\s|>)/i.test(input.html)||!/<\/html\s*>/i.test(input.html))return json({error:'완성된 HTML 게임을 먼저 만들어 주세요.'},400);
       const size=new TextEncoder().encode(input.html).byteLength;
       if(size>MAX_HTML_BYTES)return json({error:'게임 파일이 너무 커요. 1.5MB 이하의 HTML을 공유해 주세요.'},413);
-      if(invalidBoardText(input.author)||invalidBoardText(input.title))return json({error:'이름 또는 제목의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.'},400);
+      if(invalidBoardText(input.author)||invalidBoardText(input.title))return json({error:'별명 또는 제목의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.'},400);
       const author=input.author.trim(),title=input.title.trim(),lesson='플래피 이미지 게임';
       const secret=owner(request);if(!secret)return json({error:'게시 정보를 확인하지 못했어요. 새로고침한 뒤 다시 게시해 주세요.'},409);
       const id=await ownerId(secret),existing=await env.ARTWORK_DB.prepare(`SELECT ${metadata} FROM works WHERE id=?1`).bind(id).first(),now=Date.now();

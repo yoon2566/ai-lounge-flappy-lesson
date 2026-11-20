@@ -66,7 +66,7 @@ $('upload-file').addEventListener('change',async()=>{
 });
 $('upload-form').addEventListener('submit',async event=>{
  event.preventDefault();if(uploadBusy||!uploadHTML||!uploadValid)return;
- const author=$('upload-author').value.trim(),title=$('upload-name').value.trim();if(!author||!title){$('upload-status').textContent='닉네임과 작품 제목을 입력해 주세요.';return}
+ const author=$('upload-author').value.trim(),title=$('upload-name').value.trim();if(!author||!title){$('upload-status').textContent='별명과 작품 제목을 입력해 주세요.';return}if(author.length<2||author.length>12){$('upload-status').textContent='별명은 2~12자로 적어 주세요.';return}
  uploadBusy=true;for(const id of ['upload-submit','upload-file','upload-author','upload-name','upload-close'])$(id).disabled=true;$('upload-status').textContent='게시하고 있어요.';
  try{
   const data=await flappyBoardClient.save({author,title,html:uploadHTML});

@@ -166,7 +166,7 @@ try{
   assert.ok(await s.evaluate(room=>JSON.parse(localStorage.getItem('sherpa-room-visits-v1'))[room]>1e12,room));
   pass('A. 실제 학생 화면 입장: 지금 수업 + 최근 2개만 큰 칸 유지, 작은 칸·코드 없는 자료 유지');
   await s.evaluate(()=>{setCurrentGame('<html><body>가짜 플래피 작품</body></html>');go(24)});
-  await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('가짜 학생');
+  await s.getByLabel('별명',{exact:true}).fill('가짜 학생');
   await s.reload();await s.waitForFunction(()=>classroom.loaded);
   assert.equal(await s.evaluate(()=>state.gameHTML.includes('가짜 플래피 작품')&&state.sharing.author==='가짜 학생'),true);
   await s.goto(origin+'/');await openStudent(s);
@@ -191,7 +191,7 @@ try{
   q.on('request',req=>{const u=new URL(req.url());if(/^\/api\/board/.test(u.pathname))requests.push(req.method()+' '+u.pathname)});
   await openStudent(q);
   await q.evaluate(()=>{setCurrentGame('<html><body>꽉 찬 기기 작품</body></html>');go(24)});
-  await q.getByLabel('이름 또는 닉네임',{exact:true}).fill('꽉 찬 학생');await q.getByRole('button',{name:'게시하기',exact:true}).waitFor();
+  await q.getByLabel('별명',{exact:true}).fill('꽉 찬 학생');await q.getByRole('button',{name:'게시하기',exact:true}).waitFor();
   await q.evaluate(()=>{const original=Storage.prototype.setItem;window.__restoreStorage=()=>{Storage.prototype.setItem=original};Storage.prototype.setItem=function(){throw new DOMException('The quota has been exceeded.','QuotaExceededError')}});
   r=await publishOn(q,'꽉 찬 게시');
   assert.equal(r.text,'게시했습니다. 다음부터는 이 작품을 업데이트합니다.'+NOTE);assert.equal(r.error,false);

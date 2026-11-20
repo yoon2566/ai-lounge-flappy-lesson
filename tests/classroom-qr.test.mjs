@@ -93,7 +93,7 @@ try{
   await t.locator('#classroom-open-all').click();await s.waitForFunction(()=>document.getElementById('classroom-waiting').hidden&&!document.getElementById('next').disabled);pass('기존 열림/잠김·전체 잠그기·전체 열기·학생 실시간 반영');
 
   const html='<html><body><canvas></canvas></body></html>';await s.evaluate(html=>{setCurrentGame(html);go(24)},html);
-  await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('QR 학생');await s.getByLabel('작품 제목',{exact:true}).fill('QR 입장 작품');await s.getByRole('button',{name:'게시하기',exact:true}).click();await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).waitFor();
+  await s.getByLabel('별명',{exact:true}).fill('QR 학생');await s.getByLabel('작품 제목',{exact:true}).fill('QR 입장 작품');await s.getByRole('button',{name:'게시하기',exact:true}).click();await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).waitFor();
   const items=await s.evaluate(async room=>(await(await fetch('/api/board?room='+room)).json()).items,room);assert.equal(items.length,1);assert.equal(items[0].author,'QR 학생');assert.equal(items[0].title,'QR 입장 작품');pass('QR 입장 뒤 기존 이름/닉네임 입력·수업별 작품 게시 유지');
   // Retry a blocked vendor request in a fresh authenticated browser session.
   const auth=await tc.storageState(),fc=await context({storageState:auth}),f=await fc.newPage();let failedRequests=0;

@@ -1,4 +1,4 @@
-import {invalidBoardText} from '../board-text-policy.mjs';
+import {invalidBoardText,validBoardNickname,BOARD_NICKNAME_ERROR} from '../board-text-policy.mjs';
 import {handleBoard} from '../board-api.mjs';
 import {isHeartPath,handleBoardHearts} from './board-hearts.mjs';
 import {teacherSessionExpiry} from './classroom-cloud.mjs';
@@ -28,7 +28,7 @@ async function readBody(request){
 function titleOf(input){if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>80)fail(400,'작품 제목을 80자 이내로 적어 주세요.');if(invalidBoardText(input.title))fail(400,'작품 제목의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');return input.title.trim()}
 function gameOf(input){
   const title=titleOf(input);if(typeof input.html!=='string'||!/<html(?:\s|>)/i.test(input.html)||!/<\/html\s*>/i.test(input.html))fail(400,'완성된 HTML 게임을 먼저 만들어 주세요.');
-  const bytes=new TextEncoder().encode(input.html).byteLength;if(bytes>MAX_HTML_BYTES)fail(413,'게임 파일이 너무 커요. 1.5MB 이하의 HTML을 공유해 주세요.');const author=input.author===undefined?'익명':typeof input.author==='string'?input.author.trim():'';if(!author||author.length>40)fail(400,'이름 또는 닉네임을 40자 이내로 적어 주세요.');if(invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');return {title,html:input.html,bytes,author};
+  const bytes=new TextEncoder().encode(input.html).byteLength;if(bytes>MAX_HTML_BYTES)fail(413,'게임 파일이 너무 커요. 1.5MB 이하의 HTML을 공유해 주세요.');const author=input.author===undefined?'익명':typeof input.author==='string'?input.author.trim():'';if(!validBoardNickname(author))fail(400,BOARD_NICKNAME_ERROR);if(invalidBoardText(author))fail(400,'별명의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');return {title,html:input.html,bytes,author};
 }
 function revisionOf(input){if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)fail(400,'작품 버전을 확인해 주세요.');return input.expectedRevision}
 function secretOf(input){if(typeof input.editSecret!=='string'||!/^[a-f0-9]{64}$/.test(input.editSecret))fail(403,'이 작품을 처음 게시한 화면에서 수정해 주세요.');return input.editSecret}
@@ -216,8 +216,9 @@ export async function handleAllWorkManagement(request,env){
   let {work,db}=found;const deleting=request.method==='DELETE';
   const title=deleting?null:titleOf(input);
   const author=deleting?null:(input.author===undefined?work.author:typeof input.author==='string'?input.author.trim():null);
-  if(!deleting&&(author===null||!author||author.length>40))fail(400,'작성자 이름을 1~40자로 적어 주세요.');
-  if(!deleting&&invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');
+  // Preserve an unchanged legacy author when a teacher edits only the title.
+  if(!deleting&&author!==work.author&&!validBoardNickname(author))fail(400,BOARD_NICKNAME_ERROR);
+  if(!deleting&&invalidBoardText(author))fail(400,'별명의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.');
   if(db){
    const sync=await env.ARTWORK_DB.prepare('SELECT source FROM classroom_work_sync WHERE id=?1').bind(work.id).first();
    const room=await db.prepare('SELECT board_visibility FROM classrooms WHERE code=?1').bind(work.room_code).first();
@@ -225,7 +226,7 @@ export async function handleAllWorkManagement(request,env){
    if(!source)fail(503,'원본 게시판 연결을 확인해 주세요.');
    const targetEnv={...env,CLASSROOM_DB:db};
    if(deleting&&work.deleted_at!=null){await syncPublic(targetEnv,work,source);return json({deleted:true,id:work.id})}
-   live(work);if(!deleting&&invalidBoardText(author))fail(400,'이름 또는 닉네임의 표현을 바꿔 주세요.');
+   live(work);if(!deleting&&invalidBoardText(author))fail(400,'별명의 표현을 바꿔 주세요.');
   const expected=revisionOf(input);
    if(!deleting&&work.title===title&&work.author===author){work=await finishWrite(targetEnv,work,source);return json({item:itemOf(work),duplicate:true})}
    if(work.revision!==expected)conflict(work);

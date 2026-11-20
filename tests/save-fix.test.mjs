@@ -98,7 +98,7 @@ try{
   await s.getByRole('button',{name:'수정·재실행',exact:true}).click();
   await s.getByRole('button',{name:'확인하고 다음 단계',exact:true}).click();
   await s.evaluate(()=>go(24));
-  await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('로컬 저장 학생');await s.getByLabel('작품 제목',{exact:true}).fill('큰 그림 수업');
+  await s.getByLabel('별명',{exact:true}).fill('로컬 저장 학생');await s.getByLabel('작품 제목',{exact:true}).fill('큰 그림 수업');
   await s.getByRole('button',{name:'게시하기',exact:true}).click();
   await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).waitFor();await flush(s);
   const expected=await readState(s);assert.equal(expected.page,24);assert.ok(expected.assets.background.raw.length>1000000);assert.ok(expected.gameHTML.includes('background'));
@@ -110,7 +110,7 @@ try{
   await s.screenshot({path:path.join(out,'restored-background.png')});
   // Almost-full real localStorage; image write + subsequent typing/navigation.
   const quota=await fillNearQuota(s);await s.evaluate(async large=>{await saveAsset('background',large);go(24)},large);
-  await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('거의 꽉 찬 학생');await s.getByLabel('작품 제목',{exact:true}).fill('용량 초과도 복원');await flush(s);
+  await s.getByLabel('별명',{exact:true}).fill('거의 꽉 찬 학생');await s.getByLabel('작품 제목',{exact:true}).fill('용량 초과도 복원');await flush(s);
   const filledExpected=await readState(s);await reload(s);assert.deepEqual(await readState(s),filledExpected);
   metrics.push({nearQuotaLocalStorageChars:quota,smallRecordChars:(await s.evaluate(()=>localStorage.getItem(STORE))).length});
   pass('Real localStorage nearly full: large background + page/name/title survive reload, no forced quota stub');
@@ -131,7 +131,7 @@ try{
   pass('IDB denied: full localStorage fallback saves and restores without browser errors');
   // With IDB denied AND quota exhausted, only the large write fails.
   await fillNearQuota(d);await d.evaluate(async large=>{await saveAsset('background',large);state.gameHTML+='<!--'+large+'-->';go(24)},large);
-  await d.getByLabel('이름 또는 닉네임',{exact:true}).fill('작은 값 보존');await d.getByLabel('작품 제목',{exact:true}).fill('그림 저장 실패');await flush(d);
+  await d.getByLabel('별명',{exact:true}).fill('작은 값 보존');await d.getByLabel('작품 제목',{exact:true}).fill('그림 저장 실패');await flush(d);
   assert.ok((await d.locator('#save-state').textContent()).startsWith(FAILURE));
   const savedSmall=await d.evaluate(()=>JSON.parse(localStorage.getItem(STORE)));assert.equal(savedSmall.page,24);assert.equal(savedSmall.sharing.author,'작은 값 보존');assert.equal(savedSmall.gameHTML,fallback.gameHTML);assert.ok(savedSmall.assets.background.raw===fallback.assets.background.raw,'Previous fallback image survives');
   await d.screenshot({path:path.join(out,'idb-denied-quota-warning.png')});
@@ -212,11 +212,11 @@ try{
     const low={...payload,game:'dino-low',code:'DL-GENERATE',stage:'generate',reportId:crypto.randomUUID()};assert.equal((await submit(low,'https://ai-sherpa-dino-grade1.yoon2566.workers.dev')).status,201);
     assert.equal((await classroom.prepare('SELECT COUNT(*) n FROM error_reports').first()).n,3);
     pass('Error report sends only after explicit click, locks after success, stores metadata only; three exact origins, dedup, invalid fields and untrusted origin verified');
-    await s.evaluate(()=>go(24));await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('시발새끼');await s.getByLabel('작품 제목',{exact:true}).fill('보존할 제목');await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).click();
-    await s.getByText('이름 또는 닉네임의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.',{exact:false}).first().waitFor();
-    assert.equal(await s.getByLabel('이름 또는 닉네임',{exact:true}).inputValue(),'시발새끼');assert.equal(await s.getByLabel('작품 제목',{exact:true}).inputValue(),'보존할 제목');
+    await s.evaluate(()=>go(24));await s.getByLabel('별명',{exact:true}).fill('시발새끼');await s.getByLabel('작품 제목',{exact:true}).fill('보존할 제목');await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).click();
+    await s.getByText('별명의 표현을 바꿔 주세요. 입력한 내용은 그대로 남아 있어요.',{exact:false}).first().waitFor();
+    assert.equal(await s.getByLabel('별명',{exact:true}).inputValue(),'시발새끼');assert.equal(await s.getByLabel('작품 제목',{exact:true}).inputValue(),'보존할 제목');
     assert.equal(await s.locator('.share-slide .error-report').count(),1);
-    await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('하늘색새');await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).click();await s.getByText('기존 작품을 업데이트했어요.',{exact:true}).waitFor();
+    await s.getByLabel('별명',{exact:true}).fill('하늘색새');await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).click();await s.getByText('기존 작품을 업데이트했어요.',{exact:true}).waitFor();
     await s.evaluate(()=>{state.sharing={};go(24)});assert.ok(await s.getByLabel('작품 제목',{exact:true}).inputValue());
     await s.getByLabel('작품 제목',{exact:true}).fill('직접 쓴 제목');await s.evaluate(()=>{go(23);go(24)});assert.equal(await s.getByLabel('작품 제목',{exact:true}).inputValue(),'직접 쓴 제목');
     await s.getByLabel('작품 제목',{exact:true}).fill('');await s.evaluate(()=>{go(23);go(24)});assert.equal(await s.getByLabel('작품 제목',{exact:true}).inputValue(),'');

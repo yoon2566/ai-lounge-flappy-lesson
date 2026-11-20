@@ -244,7 +244,7 @@ async function loadPage(target){
     const data=await getJson(apiUrl('/api/board',cursors[target]));
     managedWorks=new Map();
     if(teacherAuthenticated&&data.items.length){
-      try{const managed=await getJson('/api/classroom/works?ids='+data.items.map(work=>work.id).join(','));managedWorks=new Map(managed.items.map(work=>[work.id,work]));$('teacher-note').hidden=false;$('teacher-note').textContent='선생님 관리 · 모든 게시물의 제목·작성자 이름을 수정하거나 삭제할 수 있어요.'}
+      try{const managed=await getJson('/api/classroom/works?ids='+data.items.map(work=>work.id).join(','));managedWorks=new Map(managed.items.map(work=>[work.id,work]));$('teacher-note').hidden=false;$('teacher-note').textContent='선생님 관리 · 모든 게시물의 제목·별명을 수정하거나 삭제할 수 있어요.'}
       catch(error){$('teacher-note').hidden=false;$('teacher-note').textContent='교사 관리 기능을 불러오지 못했어요. 선생님으로 다시 입장하거나 새로고침해 주세요.'}
     }
     page=target;nextCursor=data.nextCursor;$('works').replaceChildren();$('heart-feedback').textContent='';
@@ -283,7 +283,7 @@ function openManage(work,action,source){
   const removing=action==='delete';$('manage-heading').textContent=removing?'게시물을 삭제할까요?':'게시물 정보 수정';
   $('manage-title-label').hidden=removing;$('manage-title').required=!removing;$('manage-title').value=work.title;
   $('manage-author-label').hidden=removing;$('manage-author').required=!removing;$('manage-author').value=work.author||'익명';
-  $('manage-description').textContent=removing?'「'+work.title+'」 게시물이 게시판에서 사라져요. 학생이 내려받은 게임 파일은 그대로 남아요.':'게시판에 보이는 제목과 작성자 이름을 바꿔요.';
+  $('manage-description').textContent=removing?'「'+work.title+'」 게시물이 게시판에서 사라져요. 학생이 내려받은 게임 파일은 그대로 남아요.':'게시판에 보이는 제목과 별명을 바꿔요.';
   $('manage-error').textContent='';$('manage-submit').textContent=removing?'삭제하기':'저장';$('manage-submit').classList.toggle('manage-delete',removing);
   $('manage-dialog').showModal();(removing?$('manage-cancel'):$('manage-title')).focus();
 }
@@ -293,9 +293,10 @@ $('manage-dialog').addEventListener('cancel',event=>{event.preventDefault();clos
 $('manage-form').addEventListener('submit',async event=>{
   event.preventDefault();if(manageBusy||!manageTarget)return;
   const title=$('manage-title').value.trim();if(manageAction==='rename'&&!title){$('manage-error').textContent='작품 제목을 적어 주세요.';return}
+  const author=$('manage-author').value.trim();if(manageAction==='rename'&&author!==manageTarget.author&&(author.length<2||author.length>12)){$('manage-error').textContent='별명은 2~12자로 적어 주세요.';return}
   manageBusy=true;$('manage-submit').disabled=$('manage-cancel').disabled=$('manage-title').disabled=$('manage-author').disabled=true;$('manage-error').textContent='저장하고 있어요…';
   try{
-    await getJson('/api/classroom/works/'+manageTarget.id,{method:manageAction==='delete'?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:manageTarget.revision,expectedTitle:manageTarget.title,expectedAuthor:manageTarget.author,...(manageAction==='rename'?{title,author:$('manage-author').value.trim()}:{})})});
+    await getJson('/api/classroom/works/'+manageTarget.id,{method:manageAction==='delete'?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:manageTarget.revision,expectedTitle:manageTarget.title,expectedAuthor:manageTarget.author,...(manageAction==='rename'?{title,author}:{})})});
     const message=manageAction==='delete'?'게시물을 삭제했어요.':'게시물 정보를 수정했어요.';
     $('manage-dialog').close();manageTarget=null;page=0;cursors.splice(1);await loadPage(0);$('status').textContent=message;
   }catch(error){

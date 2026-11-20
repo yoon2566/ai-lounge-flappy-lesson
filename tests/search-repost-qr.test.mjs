@@ -125,7 +125,7 @@ try{
   // Start the posting scenario after the prior lock/unlock scenario has settled.
   await s.reload();await s.waitForFunction(()=>classroom.loaded&&classroom.openPages.length===25&&!classroom.screenLocked&&!document.querySelector('#classroom-screen-overlay[open]'));
   await s.evaluate(()=>{setCurrentGame('<html><body>가짜 플래피 작품</body></html>');go(24)});
-  await s.getByLabel('이름 또는 닉네임',{exact:true}).fill('가짜 학생');await s.getByLabel('작품 제목',{exact:true}).fill('로컬 재등록');
+  await s.getByLabel('별명',{exact:true}).fill('가짜 학생');await s.getByLabel('작품 제목',{exact:true}).fill('로컬 재등록');
   assert.deepEqual(await s.locator('.share-form input').evaluateAll(inputs=>inputs.map(e=>e.value)),['가짜 학생','로컬 재등록']);
   await s.getByRole('button',{name:'게시하기',exact:true}).click();await s.getByRole('button',{name:'내 작품 업데이트',exact:true}).waitFor({timeout:10000}).catch(async e=>{console.error('Publish status:',await s.locator('.inline-status').allTextContents());throw e});
   let oldId=await s.evaluate(()=>classroomWorkClient.current().id);
