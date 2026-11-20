@@ -52,11 +52,11 @@ async function copy(text){try{await navigator.clipboard.writeText(text);}catch{c
 function closeDialog(d){d.close();d.remove();}
 function dialog(title){const d=el('dialog','lesson-dialog');d.append(el('h2','',title));d.addEventListener('cancel',event=>{event.preventDefault();closeDialog(d);});document.body.append(d);d.showModal();return d;}
 function promptDialog(title,text,run){
- const d=dialog(title),area=el('textarea');area.value=text;area.setAttribute('aria-label','실행할 프롬프트');const status=el('div','dialog-status'),bar=el('div','actions');let busy=false;
+ const d=dialog(title),area=el('textarea');area.value=text;area.setAttribute('aria-label','실행할 프롬프트');const privacy=el('div','dialog-privacy','이름·전화번호 같은 내 정보는 쓰지 마세요.'),status=el('div','dialog-status'),bar=el('div','actions');let busy=false;
  const close=action('닫기',()=>{if(!busy)closeDialog(d);}),copyButton=action('프롬프트 복사',()=>copy(area.value));bar.append(close,copyButton);
  d.addEventListener('cancel',event=>{if(busy){event.preventDefault();event.stopImmediatePropagation();}},true);
  if(run){const stop=action('중지',()=>controller?.abort());stop.hidden=true;const apply=action(run.label,async()=>{if(busy||controller||!area.value.trim())return;busy=true;apply.disabled=true;area.disabled=true;close.disabled=true;copyButton.disabled=true;stop.hidden=false;try{await run.fn(area.value,status,d);}catch(e){setStatus(status,e.name==='AbortError'?'중지했습니다. 기존 이미지는 그대로입니다. 다시 시도해 주세요.':e.message,true);}finally{busy=false;apply.disabled=!area.value.trim();area.disabled=false;close.disabled=false;copyButton.disabled=false;stop.hidden=true;}},true);area.oninput=()=>{apply.disabled=!area.value.trim();};bar.append(stop,apply);}
- d.append(area,status,bar);return d;
+ d.append(area,privacy,status,bar);return d;
 }
 function gameDialog(html,title,mode){
  const d=dialog(title),viewport=el('div','game-viewport'),frame=el('iframe'),sourceGame=html.includes('#gamecontainer{width:320px;height:525px;')||html.includes('data-flappy-source="owl-v2"');
