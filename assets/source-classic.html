@@ -154,7 +154,7 @@
     },true);
     rankNameBack=rankButton('돌아가기',()=>{if(rankNameConfirmed)showRankName(rankStartAfterName);else closeRankPanel();});
     const bar=rankNode('div','rank-buttons');bar.append(rankNameBack,rankNameSubmit);rankCard.append(rankNameInput,rankNameStatus,bar);
-    rankNameInput.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&!rankNameSubmit.disabled){event.preventDefault();rankNameSubmit.click();}});rankNameInput.focus();
+    rankNameInput.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&!rankNameSubmit.disabled){event.preventDefault();rankNameSubmit.click();}});if(!matchMedia('(pointer: coarse)').matches)rankNameInput.focus();
   }
   function showRankBoard(data){
     rankPending=false;rankHUD();openRankPanel(data.score===undefined?'순위':'이번 기록 '+data.score+'점');
