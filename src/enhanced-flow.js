@@ -67,12 +67,15 @@ async function convertPrompt(key,source,status,frame,fallback){
   if(!usable(answer)||url&&!answer.includes(url)){if(!fallback)throw Error('프롬프트 변환을 다시 시도해 주세요. 기존 작품은 그대로입니다.');answer=fallback;rewritten=false;}
  }
  // Fixed targets that belong to a reported symptom (see `append` in errorIntent) are joined here, like the frame lines.
- const fixed=isError?[...new Set(errorInterpretations(source).map(entry=>entry.intent?.append).filter(Boolean))].join(' '):'';
+ // Not when the student gave a speed of their own anywhere in the report ("3초쯤 걸려서…"): the target would contradict it.
+ const reports=isError?errorInterpretations(source):[],fixed=reports.some(entry=>ownSpeedFigure(entry.text))?'':[...new Set(reports.map(entry=>entry.intent?.append).filter(Boolean))].join(' ');
  const prompt=isError?'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n'+answer+(fixed?'\n\n'+fixed:'')+'\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.':frame?frame.head+'\n\n'+answer+'\n\n'+frame.tail:answer;
  state.promptConversions[key]={source,prompt,version:PROMPT_CONVERSION_VERSION};save();setStatus(status,rewritten?'Haiku 변환 완료. 확인한 뒤 실행해 주세요.':'프롬프트를 준비했어요. 확인한 뒤 실행해 주세요.');return prompt;
 }
 // Only for the option exactly as offered. A sentence the student typed can say more than the rule reads from it
 // ("…떨어지고 화면이 잘려요", "3초쯤 걸리면 좋겠어요"), so typed text always goes through the rewrite.
+// A time or a ratio the student wrote themselves ("3초쯤", "2배로", "절반"). Scores such as "1점" are not speeds.
+function ownSpeedFigure(text){return /\d\s*초|초\s*쯤|\d\s*배|배\s*로|반\s*으로|절반/.test(text);}
 function exactErrorRequest(source){const entries=errorInterpretations(source);return entries.length===1&&entries[0].intent?.exact&&Object.values(errorQuestions).some(options=>options.includes(entries[0].text.trim()))?entries[0].intent.fix:'';}
 // The repair request written without the rewrite: each reported symptom, followed by the fix its interpretation
 // calls for. A line that already asks for something ("…해 줘") is passed on as written.
@@ -104,7 +107,7 @@ function errorIntent(text){
  // the rules below or the plain rewrite deal with it. So does a sentence that states its own figure ("3초쯤 걸리면
  // 좋겠어요"): the joined target would contradict it.
  const who=text.match(/(\S+?)(?:이|가|은|는)\s*(?:너무|지나치게|엄청)/)?.[1];
- if(/너무|지나치게|엄청/.test(t)&&/빨리|빠르|빨라|세게|높이|높게|높아|느리|느려|천천히/.test(t)&&/떨어|내려|올라|날아|튀어|점프|상승|하강|낙하/.test(t)&&(!who||/^(?:주인공|캐릭터|플레이어|새|올빼미|부엉이|점프|중력|속도)$/.test(who))&&!/돌기둥|기둥|장애물|코인|동전|구름|아이템|배경|점수|닿|부딪|안끝|끝나지않|반응|안보|보이지않|남아|사라/.test(t)&&!/줘|주세요|줄래|부탁/.test(t)&&!/\d|초쯤|배로|반으로|절반/.test(t))return {meaning:'주인공이 너무 빠르게(또는 너무 느리게) 오르내려 게임을 하기 어려운 오류다. 주인공이 알맞은 빠르기로 오르내리게 고친다. 구체적인 수치와 계산 방법은 앱이 따로 붙이므로 쓰지 않는다. 장애물의 빠르기나 다른 규칙은 바꾸지 않는다.',must:/알맞|적당|빠르기|속도|중력|천천히|느리|낮|약하|줄이|줄여|조절|조정|서서히|살짝|조금|부드럽|덜|(?:떨어지|내려오|내려가|올라가|오르)지\s*않/,bad:/너무\s*(?:빨리|빠르게|세게|높이|높게|느리게|천천히)\s*\S*(?:게|도록)\s*(?:해|만들|고쳐|바꿔)/,fix:'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.',exact:true,append:SPEED_LINE.replace('계산해서 정해 줘','다시 계산해서 정해 줘')};
+ if(/너무|지나치게|엄청/.test(t)&&/빨리|빠르|빨라|세게|높이|높게|높아|느리|느려|천천히/.test(t)&&/떨어|내려|올라|날아|튀어|점프|상승|하강|낙하/.test(t)&&(!who||/^(?:주인공|캐릭터|플레이어|새|올빼미|부엉이|점프|중력|속도)$/.test(who))&&!/돌기둥|기둥|장애물|코인|동전|구름|아이템|배경|점수|닿|부딪|안끝|끝나지않|반응|안보|보이지않|남아|사라/.test(t)&&!/줘|주세요|줄래|부탁/.test(t)&&!ownSpeedFigure(t))return {meaning:'주인공이 너무 빠르게(또는 너무 느리게) 오르내려 게임을 하기 어려운 오류다. 주인공이 알맞은 빠르기로 오르내리게 고친다. 구체적인 수치와 계산 방법은 앱이 따로 붙이므로 쓰지 않는다. 장애물의 빠르기나 다른 규칙은 바꾸지 않는다.',must:/알맞|적당|빠르기|속도|중력|천천히|느리|낮|약하|줄이|줄여|조절|조정|서서히|살짝|조금|부드럽|덜|(?:떨어지|내려오|내려가|올라가|오르)지\s*않/,bad:/너무\s*(?:빨리|빠르게|세게|높이|높게|느리게|천천히)\s*\S*(?:게|도록)\s*(?:해|만들|고쳐|바꿔)/,fix:'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.',exact:true,append:SPEED_LINE.replace('계산해서 정해 줘','다시 계산해서 정해 줘')};
  // "계속" means "does not end" only next to a touch that should have ended the game ("닿아도 계속 날아요"). Read more
  // widely, "코인에 닿으면 점수가 계속 올라가요" became "end the game when a coin is touched".
  const despite=/닿(?:아도|았는데도|는데도|았어도)|부딪(?:혀도|쳐도|히는데도|치는데도|혔는데도|쳤는데도|혔어도|쳤어도)/.test(t);

@@ -56,6 +56,11 @@ test('7쪽 "너무 빨리 떨어지거나 너무 높이 올라가요": 빠르기
  // A sentence with its own figure is followed as written: the fixed target ("1초쯤") would contradict it.
  run=setup(['주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.']);assert.equal(await run.ctx.convertPrompt('errors-base-check',input('너무 빨리 떨어져요. 3초쯤 걸려서 떨어지면 좋겠어요'),null),HEAD+'주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.'+TAIL);
  for(const text of ['너무 빨리 떨어져요. 3초쯤 걸려서 떨어지면 좋겠어요','지금보다 2배로 너무 빨리 떨어져요','너무 높이 올라가서 절반만 올라가면 좋겠어요'])assert.equal(run.ctx.errorIntent(text),null,text);
+ // A count or a score is not a speed: these still get the target.
+ assert.equal(run.ctx.errorIntent('1번만 눌러도 너무 높이 올라가요')?.append,TARGET);
+ // The option picked, and the wished-for time typed in the free box: the rewrite decides, no "1초쯤" beside "3초쯤".
+ let mixedRun=setup(['주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.']);assert.equal(await mixedRun.ctx.convertPrompt('errors-base-check',JSON.stringify({issues:[SPEED,'3초쯤 걸려서 떨어지면 좋겠어요']}),null),HEAD+'주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.'+TAIL);
+ mixedRun=setup(['주인공의 빠르기를 알맞게 고치고, 돌기둥을 지나면 정확히 1점만 오르게 해 줘.']);assert.equal(await mixedRun.ctx.convertPrompt('errors-base-check',JSON.stringify({issues:[SPEED,'통과당 정확히 1점이 아니에요']}),null),HEAD+'주인공의 빠르기를 알맞게 고치고, 돌기둥을 지나면 정확히 1점만 오르게 해 줘.\n\n'+TARGET+TAIL);
  assert.equal(run.ctx.exactErrorRequest(input(' '+SPEED+' ')),'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.');assert.equal(run.ctx.exactErrorRequest(input('바닥에 닿아도 끝나지 않아요')),'');
  // With other problems picked too, the rewrite runs and the target is still joined once. The target is not sent to it.
  const both=JSON.stringify({issues:[SPEED,'바닥에 닿아도 끝나지 않아요','너무 빨리 떨어져요']}),mixed='주인공의 빠르기를 알맞게 고쳐 줘. 바닥에 닿으면 게임이 끝나게 해 줘.';

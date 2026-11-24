@@ -37,6 +37,18 @@ test('응답 머리만 오고 글이 안 와도 처음 150초 기준 그대로',
  const pending=p.ctx.apiText('게임',null);let error;pending.catch(e=>{error=e;});await settle();
  p.tick(149000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
 });
+test('글 없이 "처리 중" 줄만 먼저 와도 첫 글은 150초까지 기다림',async()=>{const note=encoder.encode(': OPENROUTER PROCESSING\n\n');let step;const chunks=[];
+ const make=()=>page(async signal=>({ok:true,body:{getReader:()=>({read:()=>new Promise((resolve,reject)=>{step=()=>resolve(chunks.length?{done:false,value:chunks.shift()}:{done:true});signal.addEventListener('abort',()=>reject(aborted()));})})}}));
+ // One "processing" line after a second, then nothing: not cut off at 61 s, given up at 150 s.
+ let p=make(),error;p.ctx.apiText('게임',null).catch(e=>{error=e;});await settle();p.tick(1000);chunks.push(note);step();await settle();
+ p.tick(61000);await settle();assert.equal(error,undefined,'the processing line did not start the short wait');p.tick(87000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();
+ assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+ // The same line every 20 s, the words at 100 s: the answer arrives whole.
+ p=make();const pending=p.ctx.apiText('게임',null);await settle();
+ for(let i=0;i<5;i++){p.tick(20000);chunks.push(note);step();await settle();}
+ chunks.push(sse('완성'));step();await settle();chunks.push(end);step();await settle();step();
+ assert.equal(await pending,'완성');assert.equal(p.timers.size,0);
+});
 test('글이 오다가 멈추면 마지막 글에서 60초 뒤 그만둠(오는 동안에는 시간을 다시 잼)',async()=>{let step;const chunks=[];
  const p=page(async signal=>({ok:true,body:{getReader:()=>({read:()=>new Promise((resolve,reject)=>{step=()=>resolve({done:false,value:chunks.shift()});signal.addEventListener('abort',()=>reject(aborted()));})})}}));
  const pending=p.ctx.apiText('게임',null);let error;pending.catch(e=>{error=e;});await settle();
