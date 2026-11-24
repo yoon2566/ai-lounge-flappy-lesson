@@ -25,6 +25,51 @@ function cleanGameAssets(assets){
 function stripGameRuntime(html){
  return String(html||'').replace(/<script\b[^>]*\bid=["'](?:flappy-image-cors-guard-v1|flappy-game-runtime-v2|flappy-game-assets|flappy-board-resize-v1)["'][^>]*>[\s\S]*?<\/script\s*>\s*/gi,'');
 }
+// The two guards below run inside the game document before any of the game's own scripts. Like gameRuntimeBoot they
+// are embedded as source text, so each must be self-contained.
+// Many generated games move a fixed amount per animation frame, so on 90–144 Hz screens they ran up to twice as fast
+// as on the 60 Hz screens they were tuned on. Once the screen proves to be clearly faster than 60 Hz, the game's
+// requestAnimationFrame callbacks are handed out 60 times a second. On a 60 Hz screen calls go straight to the browser.
+function gameFrameGuard(){
+ const nativeFrame=window.requestAnimationFrame,nativeCancel=window.cancelAnimationFrame;
+ if(typeof nativeFrame!=='function'||typeof nativeCancel!=='function')return;
+ const STEP=1000/60,waiting=new Map(),gaps=[];
+ let fast=false,nextId=1e9,pumping=false,last=null,credit=0,seen=null,running=null,probes=40;
+ // A 60 Hz screen never shows gaps under 14.5 ms; a faster one shows them even while the page is busy.
+ const note=time=>{
+  if(seen!==null){const gap=time-seen;if(gap>2&&gap<50){gaps.push(gap);if(gaps.length>30)gaps.shift();if(gaps.length===30&&gaps.filter(value=>value<14.5).length>=8)fast=true;}}
+  seen=time;
+ };
+ const pump=time=>{
+  pumping=false;
+  const gap=last===null?Infinity:time-last;last=time;
+  credit=gap>100?STEP:Math.min(credit+gap,2*STEP);
+  if(credit<STEP*.9){if(waiting.size){pumping=true;nativeFrame.call(window,pump);}return;}
+  credit-=STEP;
+  // `running`: the callbacks of this frame that have not been cancelled by one that ran before them.
+  const batch=[...waiting];waiting.clear();running=new Set(batch.map(entry=>entry[0]));
+  for(const [id,callback] of batch){if(!running.has(id))continue;try{callback(time);}catch(error){if(typeof reportError==='function')reportError(error);else setTimeout(()=>{throw error;});}}
+  running=null;
+ };
+ window.requestAnimationFrame=function(callback){
+  if(!fast)return nativeFrame.call(window,time=>{note(time);callback(time);});
+  const id=nextId++;waiting.set(id,callback);if(!pumping){pumping=true;nativeFrame.call(window,pump);}return id;
+ };
+ window.cancelAnimationFrame=function(id){if(!waiting.delete(id)&&!running?.delete(id))nativeCancel.call(window,id);};
+ // Many games wait on a start screen without asking for frames, so the screen is also measured right away: by the
+ // time the player presses start it is already known whether this is a fast screen.
+ const probe=time=>{note(time);if(!fast&&--probes>0)nativeFrame.call(window,probe);};
+ nativeFrame.call(window,probe);
+}
+// Holding the space bar repeats keydown; a game that flaps on every keydown then keeps rising for as long as the key
+// is held. The game gets the first press only. Typing in a text field is left alone.
+function gameKeyRepeatGuard(){
+ addEventListener('keydown',event=>{
+  if(!event.repeat||event.code!=='Space'&&event.key!==' ')return;
+  const target=event.target;if(target&&(target.isContentEditable||target.tagName==='TEXTAREA'||target.tagName==='INPUT'&&!/^(?:button|submit|reset|checkbox|radio|range|color|file|image)$/.test(target.type||'')))return;
+  event.stopImmediatePropagation();event.preventDefault();
+ },true);
+}
 function gameRuntimeBoot(config){
  const expected=Object.entries(config.assets),loaded=new Set(),drawn=new Set(),errors=[];
  let pageReady=false;
@@ -32,8 +77,12 @@ function gameRuntimeBoot(config){
  const kindByURL=new Map();for(const [kind,asset]of expected){const url=absolute(asset.url);kindByURL.set(url,[...(kindByURL.get(url)||[]),kind]);}
  function report(){if(config.token)parent.postMessage({channel:'flappy-game-runtime',token:config.token,ready:pageReady,loaded:[...loaded],drawn:[...drawn],errors:[...errors]},'*');}
  function fail(message){message=String(message||'게임을 실행하지 못했습니다.').slice(0,220);if(!errors.includes(message)&&errors.length<5){errors.push(message);report();}}
- addEventListener('error',event=>{if(event.message)fail(event.message);});
- addEventListener('unhandledrejection',event=>fail(event.reason?.message||event.reason));
+ // Not failures of the game: Chrome reports a skipped ResizeObserver delivery as an error, and a sandboxed frame
+ // turns down sound autoplay, fullscreen and orientation lock by rejecting a promise. The game keeps running in all
+ // of these, and one such report used to lock "확인하고 다음 단계" for good.
+ addEventListener('error',event=>{if(event.message&&!/^ResizeObserver loop/.test(event.message))fail(event.message);});
+ // (Inside the frame Chrome turns a fullscreen request down with a plain TypeError, so those are known by their text.)
+ addEventListener('unhandledrejection',event=>{const reason=event.reason;if(!/^(?:NotAllowedError|NotSupportedError|SecurityError|AbortError)$/.test(reason?.name||'')&&!/Disallowed by permissions policy|Permissions check failed|fullscreen (?:request|error)|Fullscreen request denied|can only be initiated by a user gesture|play\(\) (?:failed|request was interrupted)/i.test(reason?.message||''))fail(reason?.message||reason);});
  // Sandbox restrictions stay in place. Only unavailable storage gets a memory fallback.
  for(const name of ['localStorage','sessionStorage']){
   try{window[name].getItem('flappy-storage-check');}catch{
@@ -157,7 +206,7 @@ function safeGameHTML(html,options={}){
  const assets=cleanGameAssets(options.assets||readGameAssets(html)),source=stripGameRuntime(html);
  const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
  const boot='<script id="flappy-game-assets" type="application/json">'+json(assets)+'</script>'+
-  '<script id="flappy-game-runtime-v2">('+gameRuntimeBoot.toString()+')('+json({hostedOrigin:HOST,assets,labels:GAME_ASSET_LABELS,token:options.token||''})+');</script>';
+  '<script id="flappy-game-runtime-v2">'+[gameFrameGuard,gameKeyRepeatGuard].map(guard=>'try{('+guard.toString()+')();}catch(error){}').join('')+'('+gameRuntimeBoot.toString()+')('+json({hostedOrigin:HOST,assets,labels:GAME_ASSET_LABELS,token:options.token||''})+');</script>';
  if(/<head(?:\s[^>]*)?>/i.test(source))return source.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+boot);
  if(/<html(?:\s[^>]*)?>/i.test(source))return source.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+'<head>'+boot+'</head>');
  return boot+source;

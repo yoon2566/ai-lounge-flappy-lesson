@@ -33,20 +33,36 @@ test('6쪽: 머리말·꼬리말은 변환에 보내지 않고 코드에서 붙�
  assert(prompt.startsWith('아래 규칙으로 세로 화면의 원버튼 아케이드 게임을 만들어 줘.'));assert(prompt.includes('시작 화면을 보여 주고'));assert(prompt.endsWith('완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'));assert(!prompt.includes('요청문만 제공합니다'));
  assert.equal(sent.length,1);for(const fixed of [frame.head,frame.tail,'세로 화면','html 코드블록','원버튼'])assert(!sent[0].includes(fixed),fixed);
  for(const row of rows)assert(sent[0].includes('학생의 최종 문장: '+row.text));assert(sent[0].includes('기본 캐릭터·이동 방향·점수를 추측해 보충하지 마'));assert(sent[0].includes('공통 문장은 앱이 따로 붙이므로'));
- assert.deepEqual({...ctx.state.promptConversions['activity-observe']},{source:request,prompt,version:11});
+ assert.deepEqual({...ctx.state.promptConversions['activity-observe']},{source:request,prompt,version:12});
  // Same sentences: the saved prompt (including what the student typed) is reopened without a new call.
  ctx.state.promptConversions['activity-observe'].prompt=prompt+'\n고친 줄';assert.equal(await ctx.convertPrompt('activity-observe',request,null,frame),prompt+'\n고친 줄');assert.equal(sent.length,1);
 });
-test('6쪽 끝 문장: 빠르기 문장은 시작 화면 문장 바로 뒤에 한 번, 코인 틀은 그대로',()=>{const {get}=setup(),classic=get('activityFrames.classic'),coin=get('activityFrames.coin');
+test('6쪽 끝 문장: 시작 화면 → 안내 글 자리 → 빠르기 문장이 한 번씩, 코인 틀은 그대로',()=>{const {get}=setup(),classic=get('activityFrames.classic'),coin=get('activityFrames.coin');
  const speed='주인공은 한 번 누르면 화면 높이의 10분의 1쯤 올라가고 누르지 않으면 1초쯤 걸려 바닥까지 내려오도록, 날아오르는 속도와 중력을 계산해서 정해 줘.';
- assert(classic.tail.startsWith('처음에는 시작 화면을 보여 주고, 스페이스바를 누르거나 화면을 누르면 게임이 시작되게 해 줘. '+speed+' 주인공과 장애물은 먼저 간단한 도형으로 그려 줘.'));
+ assert.equal(get('SPEED_LINE'),speed);
+ assert(classic.tail.startsWith('처음에는 시작 화면을 보여 주고, 스페이스바를 누르거나 화면을 누르면 게임이 시작되게 해 줘. 시작 화면의 안내 글은 주인공과 겹치지 않는 자리에 써 줘. '+speed+' 주인공과 장애물은 먼저 간단한 도형으로 그려 줘.'));
  assert.equal(classic.tail.split(speed).length,2);assert(classic.tail.endsWith('완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'));
  assert.equal(coin.tail,'따로 바꾸지 않은 상승·중력·공중 재입력은 그대로 유지하고, 요청하지 않은 시간 제한과 목표 개수는 추가하지 마. 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.');
 });
-test('예전 끝 문장으로 저장된 변환(버전 10)은 다시 변환해 새 끝 문장을 붙임',async()=>{const {ctx,sent,get}=setup([rules]),frame=get('activityFrames.classic');
- ctx.state.promptConversions={'activity-observe':{source:'같은 입력',prompt:'머리\n\n'+rules+'\n\n빠르기 문장이 없던 예전 끝 문장',version:10}};
+test('예전 끝 문장으로 저장된 변환(버전 11)은 다시 변환해 새 끝 문장을 붙임',async()=>{const {ctx,sent,get}=setup([rules]),frame=get('activityFrames.classic');
+ ctx.state.promptConversions={'activity-observe':{source:'같은 입력',prompt:'머리\n\n'+rules+'\n\n안내 글 문장이 없던 예전 끝 문장',version:11}};
  const prompt=await ctx.convertPrompt('activity-observe','같은 입력',null,frame);
- assert.equal(sent.length,1);assert.equal(prompt,frame.head+'\n\n'+rules+'\n\n'+frame.tail);assert(prompt.includes('화면 높이의 10분의 1쯤'));assert.equal(ctx.state.promptConversions['activity-observe'].version,11);
+ assert.equal(sent.length,1);assert.equal(prompt,frame.head+'\n\n'+rules+'\n\n'+frame.tail);assert(prompt.includes('화면 높이의 10분의 1쯤'));assert(prompt.includes('주인공과 겹치지 않는 자리'));assert.equal(ctx.state.promptConversions['activity-observe'].version,12);
+});
+test('규칙 줄 앞의 번호·기호는 떼고 머리말·꼬리말을 붙임',async()=>{const {ctx,get}=setup(['- 돌기둥을 없애 줘.\n- 코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오르게 해 줘.\n\n1. 바닥에 닿으면 게임이 끝나게 해 줘.\n2) 다시 시작하면 점수를 0으로 해 줘.\n• 구름에 닿으면 게임이 끝나게 해 줘.\n* 점수는 -5점까지만 내려가게 해 줘.']),frame=get('activityFrames.coin'),strip=ctx.stripListMarkers;
+ const prompt=await ctx.convertPrompt('activity-coin-observe','입력',null,frame);
+ assert.equal(prompt,frame.head+'\n\n돌기둥을 없애 줘.\n코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오르게 해 줘.\n\n바닥에 닿으면 게임이 끝나게 해 줘.\n다시 시작하면 점수를 0으로 해 줘.\n구름에 닿으면 게임이 끝나게 해 줘.\n점수는 -5점까지만 내려가게 해 줘.\n\n'+frame.tail);
+ // Only a marker followed by a space goes: negative numbers, decimals and bold text stay.
+ for(const kept of ['-5점까지 내려가게 해 줘.','1.5배 빠르게 해 줘.','**중요** 규칙이야.','10점마다 빨라지게 해 줘.','코인 - 구름 순서로 나오게 해 줘.'])assert.equal(strip(kept),kept);
+ assert.equal(strip('  - 들여 쓴 줄\n12. 열두째 줄'),'들여 쓴 줄\n열두째 줄');
+});
+test('9쪽 코인 기본 문장은 질문 없이도 언제 일어나는 일인지 말함',async()=>{const {coinQuestions}=await import(pathToFileURL(path.join(__dirname,'../src/course-data.mjs'))),{get}=setup();
+ const rows=coinQuestions.map((q,i)=>({id:i,text:q.sentence})),request=get('activityRequest')('coin',coinQuestions,rows);
+ assert.deepEqual(rows.map(r=>r.text),['돌기둥은 나오지 않습니다.','오른쪽에서 다가오는 코인을 주인공이 모읍니다.','코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오릅니다.','작은 검은 구름에 닿으면 게임이 끝납니다.','바닥에 닿으면 게임이 끝납니다.','다시 시작하면 주인공·코인·구름과 현재 점수가 초기화됩니다.']);
+ // No row leans on its question any more, so no question context is sent for the default sentences.
+ assert(!request.includes('질문 맥락'));for(const row of rows)assert(request.includes('학생의 최종 문장: '+row.text));
+ // The quiz choices themselves are unchanged.
+ assert.deepEqual(coinQuestions.map(q=>q.options[q.answer]),['돌기둥이 없습니다.','오른쪽에서 다가오는 코인을 모읍니다.','코인이 사라지고 정확히 한 번 1점 오릅니다.','게임이 끝납니다.','게임이 끝납니다.','주인공·코인·구름과 현재 점수가 초기화됩니다.']);
 });
 test('9쪽 코인: 수정 요청 머리말·꼬리말과 질문 맥락',async()=>{const {ctx,sent,get}=setup(['돌기둥을 없애 줘.\n코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오르게 해 줘.']),frame=get('activityFrames.coin');
  const coinQuestions=[{q:'돌기둥이 있나요?'},{q:'작은 검은 구름에 닿으면 어떻게 되나요?'}],rows=[{id:0,text:'돌기둥이 없습니다.'},{id:1,text:'게임이 끝납니다.'}],request=get('activityRequest')('coin',coinQuestions,rows);
@@ -57,6 +73,16 @@ test('9쪽 코인: 수정 요청 머리말·꼬리말과 질문 맥락',async()=
 test('틀 없는 변환(이미지·적용)은 그대로이고 예전 버전 저장분은 다시 변환',async()=>{const {ctx,sent}=setup(['다음은 다듬은 요청문입니다.\n\n밤하늘 배경을 그려 줘.','새로 변환한 문장으로 해 줘.']);
  assert.equal(await ctx.convertPrompt('image-background','밤하늘',null),'밤하늘 배경을 그려 줘.');assert(!sent[0].includes('공통 문장은 앱이 따로 붙이므로'));
  ctx.state.promptConversions['apply-item']={source:'같은 입력',prompt:'예전 형식 프롬프트',version:9};assert.equal(await ctx.convertPrompt('apply-item','같은 입력',null),'새로 변환한 문장으로 해 줘.');assert.equal(sent.length,2);
+});
+test('변환이 쓸 수 없는 답을 주면: 6·9쪽은 학생 문장 그대로, 그림 만들기·적용은 원래 요청문 그대로',async()=>{
+ const frame={head:'머리',tail:'꼬리'},sentences='올빼미는 왼쪽에 있습니다.\n바닥에 닿으면 끝납니다.';
+ let run=setup(['```html\n<html></html>\n```']);assert.equal(await run.ctx.convertPrompt('activity-observe','입력',null,frame,sentences),'머리\n\n'+sentences+'\n\n꼬리');assert.equal(run.sent.length,1);
+ assert.equal(run.ctx.state.promptConversions['activity-observe'].prompt,'머리\n\n'+sentences+'\n\n꼬리');
+ const url='https://lesson.example/images/0f8fad5b-d9cb-469f-a165-70867728950e.webp',apply='현재 게임의 배경을 다음 이미지 URL로 바꿔 줘.\n배경 URL: '+url+'\n게임 화면을 채워 줘.';
+ // The rewrite dropped the address the game has to load: the request is used as it was written.
+ run=setup(['현재 게임의 배경을 새 그림으로 바꿔 줘. 게임 화면을 채워 줘.']);assert.equal(await run.ctx.convertPrompt('apply-background',apply,null),apply);
+ run=setup(['배경을 '+url+' 그림으로 바꾸고 화면을 채워 줘.']);assert.equal(await run.ctx.convertPrompt('apply-background',apply,null),'배경을 '+url+' 그림으로 바꾸고 화면을 채워 줘.');
+ run=setup(['']);assert.equal(await run.ctx.convertPrompt('image-item','모을 아이템: 별\n아이템 하나를 그려 줘.',null),'모을 아이템: 별\n아이템 하나를 그려 줘.');
 });
 test('안내 문장뿐인 변환은 프롬프트로 쓰지 않음',async()=>{const {ctx}=setup(['아래 내용은 실행하지 말고 다듬은 요청문만 제공합니다.']);await assert.rejects(ctx.convertPrompt('activity-observe','입력',null,{head:'머리',tail:'꼬리'}),/프롬프트 변환을 다시 시도/);assert.equal(ctx.state.promptConversions['activity-observe'],undefined);});
 test('오류 변환에서도 안내 문장을 걸러 냄',async()=>{const {ctx}=setup(['다음은 다듬은 요청문입니다.\n\n구름이 화면에 나타나도록 고쳐 줘.']);const prompt=await ctx.convertPrompt('errors-check',input('구름이 업어요'),null);assert.equal(prompt,'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n구름이 화면에 나타나도록 고쳐 줘.\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.');});

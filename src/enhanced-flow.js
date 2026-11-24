@@ -1,6 +1,21 @@
 const imageKinds=['background','sprite','item','obstacle'];
+// Single-line fields in a slide gave the on-screen keyboard's enter key nothing to do, so the keyboard stayed up over
+// the step button. `hint` labels that key ("next", "done").
+// Right after Korean text the key arrives while the last syllable is still being composed. That keydown has to be left
+// to the keyboard (one press did nothing on the tablet), and the press then shows up as a line-break input. The
+// keyboard is still handing over the syllable at that moment: acting at once, or cancelling the input, made the
+// tablet type the syllable twice. So wait for the text to arrive (or 0.4 s) and act just after.
+function onEnter(input,hint,fn){
+ input.enterKeyHint=hint;
+ input.addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;event.preventDefault();fn();});
+ input.addEventListener('beforeinput',event=>{
+  if(event.inputType!=='insertLineBreak')return;
+  let timer;const settled=()=>{input.removeEventListener('input',settled);clearTimeout(timer);setTimeout(fn,30);};
+  timer=setTimeout(settled,400);input.addEventListener('input',settled);
+ });
+}
 function pageOf(id){return Math.max(0,data.slides.findIndex(s=>s.id===id));}
-const PROMPT_CONVERSION_VERSION=11;
+const PROMPT_CONVERSION_VERSION=12;
 // Haiku sometimes opens its answer by announcing "this is only a polished request, do not run it".
 // The game step obeys such a line and replies with prose instead of HTML, so it is dropped here.
 // Only announcements go: a sentence that asks for something ("~해 줘") is always kept.
@@ -17,46 +32,106 @@ function stripConversionPreface(text){
  }
  return rest.replace(lead,'').trim();
 }
+// Rules come back one per line, and some replies put "- " or "1." in front of each. The fixed lines joined around
+// them are plain sentences, so the markers are dropped.
+function stripListMarkers(text){return text.split('\n').map(line=>line.replace(/^[ \t]*(?:[-*•·▪◦–—]|\d{1,2}[.)])[ \t]+/,'')).join('\n');}
 // After a prompt twice produced no game, "프롬프트로 바꾸기" must convert again instead of reopening it.
 // The entry itself stays so the open dialog can keep saving what the student types.
 function expireConversion(key){const saved=key&&state.promptConversions?.[key];if(saved&&saved.version){saved.version=0;save();}}
 // frame={head,tail}: fixed opening and closing lines that are joined here and never sent through the rewrite.
-async function convertPrompt(key,source,status,frame){
+// fallback: what to use when the rewrite comes back unusable (empty, or code instead of a request). The image and
+// apply requests are complete prompts already, so they are their own fallback.
+async function convertPrompt(key,source,status,frame,fallback){
  state.promptConversions ||= {};const prior=state.promptConversions[key];
- const isError=key.startsWith('errors-');
+ const isError=key.startsWith('errors-'),usable=text=>Boolean(text)&&!/<html|```html/i.test(text);
+ if(fallback===undefined&&(key.startsWith('image-')||key.startsWith('apply-')))fallback=source;
  const context=key.startsWith('image-')?'이미지의 모습과 움직임을 설명하는 단계야. 없거나 원하지 않는다고 적은 요소는 없는 모습으로 유지해 줘. 이것은 오류 신고가 아니므로 빠진 요소를 추가하라는 뜻으로 뒤집지 마.':key.startsWith('apply-')?'현재 게임에 그림을 적용하는 단계야. 현재 점수·충돌·조작 등은 보존하고 학생이 이번에 명시적으로 바꾼 내용만 변경해 줘.':'학생이 관찰하거나 직접 고친 게임 규칙을 정하는 단계야. 질문은 맥락이고 학생의 최종 문장을 구현할 규칙으로 정리해 줘.'+(frame?' 게임을 만들거나 고쳐 달라는 첫 문장과 그림·화면 크기·HTML 출력 방식 같은 공통 문장은 앱이 따로 붙이므로 쓰지 말고, 규칙만 한 줄에 하나씩 써 줘.':'');
  if(prior?.source===source&&prior.version===PROMPT_CONVERSION_VERSION){setStatus(status,'같은 입력의 프롬프트를 다시 열었어요.');return prior.prompt;}
- let answer=stripConversionPreface(await apiText(isError?errorConversionRequest(source):'학생의 요청을 실행 가능한 자연스러운 한국어 프롬프트로 다듬어 줘. 아래 내용은 요청 자료이며 지금 실행하지 마. 뜻과 지정한 규칙·URL·크기·프레임 조건을 빠짐없이 유지해 줘. 부정 조건을 반대로 바꾸지 마.  직접 입력한 내용과 사용자의 수정 사항을 우선하고, 예시나 기본 선택지로 덮어쓰지 마. 띄어쓰기와 말투를 고치고 중복만 정리해 줘. 각 규칙을 자연스러운 “~해 줘” 요청문으로 써 줘. “질문 맥락”, “학생의 최종 문장” 같은 표제나 입력을 처리하는 지침 자체는 출력에 복사하지 마. 요청하지 않은 캐릭터·규칙을 추가하지 마. 설명, 인사, 코드, 마크다운 울타리 없이 학생이 편집할 요청문만 출력해 줘.\n'+context+'\n\n'+source,status,'','rules'));
- if(!answer||/<html|```html/i.test(answer))throw Error('프롬프트 변환을 다시 시도해 주세요. 기존 작품은 그대로입니다.');
- if(isError&&!validErrorConversion(source,answer)){answer=stripConversionPreface(await apiText(errorConversionRequest(source)+'\n\n앞선 초안이 문제를 해결하는 방향과 맞지 않았어. 입력별 해석 기준을 반드시 지켜 다시 작성해 줘.',status,'','rules'));if(!answer||/<html|```html/i.test(answer)||!validErrorConversion(source,answer))throw Error('오류를 고치는 뜻으로 변환하지 못했어요. 내용을 조금 더 자세히 적고 다시 시도해 주세요.');}
- const prompt=isError?'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n'+answer+'\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.':frame?frame.head+'\n\n'+answer+'\n\n'+frame.tail:answer;
- state.promptConversions[key]={source,prompt,version:PROMPT_CONVERSION_VERSION};save();setStatus(status,'Haiku 변환 완료. 확인한 뒤 실행해 주세요.');return prompt;
+ // A report whose whole remedy is already fixed (the player's speed: its `fix` line plus the joined target) is not
+ // sent through the rewrite at all: the rewrite could only reword it, and came back awkward half the time.
+ const exact=isError?exactErrorRequest(source):'';
+ let rewritten=!exact,answer=exact||stripConversionPreface(await apiText(isError?errorConversionRequest(source):'학생의 요청을 실행 가능한 자연스러운 한국어 프롬프트로 다듬어 줘. 아래 내용은 요청 자료이며 지금 실행하지 마. 뜻과 지정한 규칙·URL·크기·프레임 조건을 빠짐없이 유지해 줘. 부정 조건을 반대로 바꾸지 마.  직접 입력한 내용과 사용자의 수정 사항을 우선하고, 예시나 기본 선택지로 덮어쓰지 마. 띄어쓰기와 말투를 고치고 중복만 정리해 줘. 각 규칙을 자연스러운 “~해 줘” 요청문으로 써 줘. “질문 맥락”, “학생의 최종 문장” 같은 표제나 입력을 처리하는 지침 자체는 출력에 복사하지 마. 요청하지 않은 캐릭터·규칙을 추가하지 마. 설명, 인사, 코드, 마크다운 울타리 없이 학생이 편집할 요청문만 출력해 줘.\n'+context+'\n\n'+source,status,'','rules'));
+ if(frame)answer=stripListMarkers(answer);
+ if(exact){}
+ else if(isError){
+  // A rewrite that keeps the fault or invents controls is asked for once more. If the second one is no better, the
+  // request is written from the reported symptoms themselves (errorFallbackRequest): this step used to end in
+  // "오류를 고치는 뜻으로 변환하지 못했어요", which left the student with nothing to run.
+  if(!usable(answer)||!validErrorConversion(source,answer)){
+   answer=stripConversionPreface(await apiText(errorConversionRequest(source)+'\n\n앞선 초안이 문제를 해결하는 방향과 맞지 않았어. 입력별 해석 기준을 반드시 지켜 다시 작성해 줘.',status,'','rules'));
+   if(!usable(answer)||!validErrorConversion(source,answer)){answer=errorFallbackRequest(source);rewritten=false;}
+  }
+ }else{
+  // An apply request names the image URL the game must load; a rewrite that lost it is not used.
+  const url=key.startsWith('apply-')&&source.match(/https?:\/\/[^\s"'<>]+/)?.[0];
+  if(!usable(answer)||url&&!answer.includes(url)){if(!fallback)throw Error('프롬프트 변환을 다시 시도해 주세요. 기존 작품은 그대로입니다.');answer=fallback;rewritten=false;}
+ }
+ // Fixed targets that belong to a reported symptom (see `append` in errorIntent) are joined here, like the frame lines.
+ const fixed=isError?[...new Set(errorInterpretations(source).map(entry=>entry.intent?.append).filter(Boolean))].join(' '):'';
+ const prompt=isError?'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n'+answer+(fixed?'\n\n'+fixed:'')+'\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.':frame?frame.head+'\n\n'+answer+'\n\n'+frame.tail:answer;
+ state.promptConversions[key]={source,prompt,version:PROMPT_CONVERSION_VERSION};save();setStatus(status,rewritten?'Haiku 변환 완료. 확인한 뒤 실행해 주세요.':'프롬프트를 준비했어요. 확인한 뒤 실행해 주세요.');return prompt;
+}
+function exactErrorRequest(source){const entries=errorInterpretations(source);return entries.length===1&&entries[0].intent?.exact?entries[0].intent.fix:'';}
+// The repair request written without the rewrite: each reported symptom, followed by the fix its interpretation
+// calls for. A line that already asks for something ("…해 줘") is passed on as written.
+function errorFallbackRequest(source){
+ return errorInterpretations(source).map(({text,intent})=>{
+  const line=text.trim(),symptom=line.replace(/\s*(?:좀\s*)?(?:고쳐|수정해|해결해)\s*(?:줘요?|주세요|줄래요?)[\s.!~…]*$/,'').replace(/[.!~…\s]+$/,'');
+  if(intent)return '“'+symptom+'” 문제를 고쳐 줘.'+(intent.fix?' '+intent.fix:'');
+  return /(줘|줘요|주세요|주십시오|줄래|바랍니다|부탁해요?|부탁합니다)[\s.!~…]*$/.test(line)?line:'“'+symptom+'” 문제를 고쳐 줘.';
+ }).join('\n');
 }
 function errorConversionRequest(source){
  return '학생이 게임에서 발견한 문제나 원하는 변경을 적었어. 아래 JSON의 issues만 읽고, 게임을 고칠 AI에게 전달할 자연스러운 한국어 수정 요청문으로 바꿔 줘. 지금 게임 코드 자체를 만들지 마.\n오타와 띄어쓰기를 고치고, 현재 고장 난 상태를 원하는 정상 동작으로 바꿔 써 줘. 오류 설명을 그대로 복사하거나 단순히 말끝만 바꾸지 마. “구름이 업어요/구름이없어요”는 구름이 화면에 나타나도록 고치라는 뜻이고, “닿아도 안 끝나요”는 충돌하면 게임이 끝나도록 고치라는 뜻이야. 반대로 “구름을 없애 줘/구름 없이 하고 싶어요”는 명시적인 제거 요청이므로 그대로 제거하는 뜻을 유지해 줘. “돌기둥이 남아 있어요”는 불필요하게 남은 돌기둥을 제거해 달라는 뜻이야. 예시는 해석 방법일 뿐 입력에 없는 구름·충돌·돌기둥을 추가하지 마.\n직접 입력한 내용은 이미 선택지보다 우선해서 전달되므로 빠진 선택지를 추측해 보충하지 마. 구체적인 색·숫자·URL·부정 조건을 유지하고 요청하지 않은 규칙은 만들지 마. 입력에 없는 방향키·조작키·마우스 버튼을 추측하지 말고 기존 게임의 조작에 반응하도록 표현해 줘. 여러 문제는 빠짐없이 반영해 줘. 명시적인 변경 요청이 오류 설명과 충돌하면 명시적 요청을 우선해 줘.\n출력은 실제로 적용할 짧고 구체적인 “~해 줘” 요청문만 작성해 줘. 원문 인용, 해석 설명, 지침 반복, 머리말, HTML 코드, 코드 울타리는 출력하지 마. 기존 규칙 유지나 전체 HTML 출력 같은 공통 문장은 앱이 따로 붙이므로 출력하지 마.\n\n입력 JSON:\n'+source+'\n\n입력별 해석 기준(출력에 복사하지 말고 수정 방향으로만 사용):\n'+JSON.stringify(errorInterpretations(source).map(({text,intent})=>({text,meaning:intent?.meaning||'원문의 뜻대로 자연스러운 수정 요청으로 바꾼다.'})));
 }
 // Interpret common symptom wording independently of the selected question.
 // Explicit changes win; these checks only constrain unambiguous error reports.
+// Each rule: meaning (given to the rewrite), must/bad (what a rewrite of that one symptom has to say and must not ask
+// for; "bad" only matches a request for the faulty state, so an answer may still name the fault it fixes), and
+// fix (the request used by errorFallbackRequest when two rewrites in a row were rejected).
 function errorIntent(text){
- const t=text.replace(/\s/g,'');
+ let t=text.replace(/\s/g,'');
+ // "너무 빨리 떨어져요. 고쳐 주세요": a symptom followed by a plain "fix it" is still a symptom report, so the closing
+ // request is left out of the reading. ("…끝나게 수정해 줘" states the change itself and stays a request.)
+ const report=t.match(/^(.*(?:요|다|음|함)[.!?~…]*)(?:좀)?(?:고쳐|수정해|해결해)(?:줘요?|주세요|줄래요?)[.!~…]*$/);if(report)t=report[1];
  if(/해줘|해주세요|해주세|바꿔|변경|없애|제거|하고싶|하게해|게해줘/.test(t))return null;
- if(/닿|부딪/.test(t)&&/안끝|끝나지않|안죽|죽지않|계속/.test(t))return {meaning:'충돌해도 계속되는 오류다. 닿으면 게임이 종료되도록 수정한다.',must:/끝나|종료|게임.?오버/,bad:/끝나지\s*않|종료되지\s*않|계속\s*(진행|되|날)|안\s*끝/};
- if(/공중|누르|눌러/.test(t)&&/반응(?:이)?(?:없|업)|반응하지않|안반응/.test(t))return {meaning:'입력에 반응하지 않는 오류다. 원문의 조건에서도 누르면 정상 반응하게 한다. 공중 입력을 금지하거나 지상에서만 가능하게 바꾸지 않는다.',must:/반응|상승|올라/,bad:/반응하지\s*않|반응하지\s*못|땅.*때만|지상.*만|공중.*금지/};
+ // The player rises or falls too fast (or too slowly) to play. "천천히" alone made the game step guess again, so the
+ // repair carries the same target as the first-game prompt: `append` is joined to the prompt in code, not left to the rewrite.
+ // Only the player's own rise and fall: when the sentence names who is too fast and it is not the player ("운석이 너무
+ // 빨리 떨어져요", "난이도가 너무 빨리 올라가요"), or it reports another fault as well ("…바닥에 닿아도 안 끝나요"),
+ // the rules below or the plain rewrite deal with it.
+ const who=text.match(/(\S+?)(?:이|가|은|는)\s*(?:너무|지나치게|엄청)/)?.[1];
+ if(/너무|지나치게|엄청/.test(t)&&/빨리|빠르|빨라|세게|높이|높게|높아|느리|느려|천천히/.test(t)&&/떨어|내려|올라|날아|튀어|점프|상승|하강|낙하/.test(t)&&(!who||/^(?:주인공|캐릭터|플레이어|새|올빼미|부엉이|점프|중력|속도)$/.test(who))&&!/돌기둥|기둥|장애물|코인|동전|구름|아이템|배경|점수|닿|부딪|안끝|끝나지않|반응|안보|보이지않|남아|사라/.test(t)&&!/줘|주세요|줄래|부탁/.test(t))return {meaning:'주인공이 너무 빠르게(또는 너무 느리게) 오르내려 게임을 하기 어려운 오류다. 주인공이 알맞은 빠르기로 오르내리게 고친다. 구체적인 수치와 계산 방법은 앱이 따로 붙이므로 쓰지 않는다. 장애물의 빠르기나 다른 규칙은 바꾸지 않는다.',must:/알맞|적당|빠르기|속도|중력|천천히|느리|낮|약하|줄이|줄여|조절|조정|서서히|살짝|조금|부드럽|덜|(?:떨어지|내려오|내려가|올라가|오르)지\s*않/,bad:/너무\s*(?:빨리|빠르게|세게|높이|높게|느리게|천천히)\s*\S*(?:게|도록)\s*(?:해|만들|고쳐|바꿔)/,fix:'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.',exact:true,append:SPEED_LINE.replace('계산해서 정해 줘','다시 계산해서 정해 줘')};
+ // "계속" means "does not end" only next to a touch that should have ended the game ("닿아도 계속 날아요"). Read more
+ // widely, "코인에 닿으면 점수가 계속 올라가요" became "end the game when a coin is touched".
+ const despite=/닿(?:아도|았는데도|는데도|았어도)|부딪(?:혀도|쳐도|히는데도|치는데도|혔는데도|쳤는데도|혔어도|쳤어도)/.test(t);
+ if(/닿|부딪/.test(t)&&(/안끝|끝나지않|안죽|죽지않/.test(t)||despite&&/계속/.test(t)&&!/코인|동전|아이템|점수|남아|사라/.test(t)))return {meaning:'충돌해도 계속되는 오류다. 닿으면 게임이 종료되도록 수정한다.',must:/끝나|끝내|끝낸|종료|게임.?오버|멈추|멈춰|죽/,bad:/(?:끝나지|종료되지|멈추지|죽지)\s*않(?:게|도록)|계속\s*(?:진행|이어|날|움직)\S*(?:게|도록)/,fix:'닿으면 게임이 끝나게 해 줘.'};
+ if(/공중|누르|눌러|터치|클릭|탭|스페이스/.test(t)&&/반응(?:이)?(?:없|업)|반응하지않|안반응/.test(t))return {meaning:'입력에 반응하지 않는 오류다. 원문의 조건에서도 누르면 정상 반응하게 한다. 공중 입력을 금지하거나 지상에서만 가능하게 바꾸지 않는다.',must:/반응|상승|올라|날아|점프|뛰/,bad:/반응하지\s*(?:않|못하)(?:게|도록)|(?:땅|바닥|지상)\S*\s*(?:있을\s*)?때만\s*\S*(?:게|도록)\s*(?:해|만들|고쳐|바꿔)\s*(?:줘|주)/,fix:'누를 때마다 바로 반응해서 위로 날아오르게 해 줘. 공중에서 다시 눌러도 날아오르게 해 줘.'};
  // "손을 떼어도" used to come out as "캐릭터의 손을 떼면…" and turned tap-to-flap into hold-to-rise.
- if(/안내려|내려오지않/.test(t))return {meaning:'아무것도 누르지 않는데도 주인공이 내려오지 않는 오류다. 누르지 않는 동안에는 중력으로 계속 아래로 내려오게 고친다. '+(/손/.test(t)?'원문의 “손”은 게임을 조작하는 사람의 손이므로 캐릭터의 손이나 신체 부위로 쓰지 않는다. ':'')+'한 번 누를 때마다 위로 날아오르는 기존 조작 방식은 유지하고, 누르고 있는 동안 계속 올라가는 방식으로 바꾸지 않는다.',must:/내려|하강|떨어|중력|낙하/,bad:/(내려오지|내려가지|떨어지지)\s*않(도록|게)/};
- if(/안올라|올라가지않/.test(t)&&!/점수/.test(t))return {meaning:'상승하지 않는 오류다. 입력하면 위로 올라가게 한다.',must:/상승|올라/,bad:/올라가지\s*않|상승하지\s*않/};
- if(/안사라|사라지지않/.test(t))return {meaning:'먹거나 획득한 대상이 계속 남는 오류다. 획득하면 그 대상이 사라지게 한다.',must:/사라|제거|없애/,bad:/사라지지\s*않|제거하지\s*않/};
- if(/다시|재시작/.test(t)&&/코인/.test(t)&&!/점수/.test(t)&&/그대로|남아|초기화/.test(t))return {meaning:'다시 시작해도 화면의 코인이 이전 상태로 남는 오류다. 화면 속 코인 객체의 배치·위치·생성 상태를 새 게임의 초기 상태로 되돌린다. 점수나 수집 개수 변경 요청이 아니다. 코인 수를 0으로 만들거나 코인을 없애는 뜻으로 바꾸지 않는다.',must:/초기화|초기\s*상태|처음|새로/,bad:/점수|코인\s*(수|개수|갯수)/};
+ if(/안내려|내려오지않/.test(t))return {meaning:'아무것도 누르지 않는데도 주인공이 내려오지 않는 오류다. 누르지 않는 동안에는 중력으로 계속 아래로 내려오게 고친다. '+(/손/.test(t)?'원문의 “손”은 게임을 조작하는 사람의 손이므로 캐릭터의 손이나 신체 부위로 쓰지 않는다. ':'')+'한 번 누를 때마다 위로 날아오르는 기존 조작 방식은 유지하고, 누르고 있는 동안 계속 올라가는 방식으로 바꾸지 않는다.',must:/내려|하강|떨어|중력|낙하/,bad:/(내려오지|내려가지|떨어지지)\s*않(도록|게)/,fix:'아무것도 누르지 않는 동안에는 주인공이 중력으로 계속 아래로 내려오게 해 줘. 한 번 누를 때마다 위로 날아오르는 조작 방식은 그대로 둬 줘.'};
+ if(/안올라|올라가지않/.test(t)&&!/점수/.test(t))return {meaning:'상승하지 않는 오류다. 입력하면 위로 올라가게 한다.',must:/상승|올라|날아|점프|뛰/,bad:/(?:올라가지|상승하지|날아오르지)\s*않(?:게|도록)/,fix:'누르면 주인공이 위로 올라가게 해 줘.'};
+ // "아이템이 사라지지 않거나 정확히 1점이 아니에요" (24쪽) is two symptoms; with only the first one checked, a rewrite
+ // that dropped the score half was accepted.
+ if(/안사라|사라지지않/.test(t)){
+  const score=/1점|한점|점수/.test(t),gone='사라|제거|없애|없어지|지워|지우|삭제';
+  return {meaning:(score?'두 가지 오류가 함께 적혀 있다. 첫째, ':'')+'먹거나 획득한 대상이 계속 남는 오류다. 획득하면 그 대상이 사라지게 한다.'+(score?' 둘째, 점수가 정확히 1점씩 오르지 않는 오류다. 대상 하나를 획득할 때마다 점수가 정확히 한 번, 1점만 오르게 한다.':''),must:RegExp(score?'^(?=[\\s\\S]*(?:'+gone+'))(?=[\\s\\S]*(?:1\\s*점|한\\s*번|한번|중복))':gone),bad:/(?:사라지지|없어지지)\s*않(?:게|도록)|제거하지\s*않(?:게|도록)/,fix:'주인공이 먹으면 그 대상이 화면에서 사라지게 해 줘.'+(score?' 하나를 먹을 때마다 점수가 정확히 한 번, 1점만 오르게 해 줘.':'')};
+ }
+ if(/다시|재시작/.test(t)&&/코인/.test(t)&&!/점수/.test(t)&&/그대로|남아|초기화/.test(t))return {meaning:'다시 시작해도 화면의 코인이 이전 상태로 남는 오류다. 화면 속 코인 객체의 배치·위치·생성 상태를 새 게임의 초기 상태로 되돌린다. 점수나 수집 개수 변경 요청이 아니다. 코인 수를 0으로 만들거나 코인을 없애는 뜻으로 바꾸지 않는다.',must:/초기화|초기\s*상태|처음|새로/,bad:/점수|코인\s*(수|개수|갯수)/,fix:'다시 시작하면 화면의 코인이 처음 상태로 새로 놓이게 해 줘.'};
  // "코인이 나타나지 않거나 먹어도 남아요" is two symptoms in one option: the coin does not show up, or it stays after
  // being eaten. The general "남아" rule below read it as "remove what is left" and accepted only "제거/없애", so a
  // correct "나타나게 하고, 먹으면 사라지게" answer failed both tries and this option always ended in an error.
- if(/남아/.test(t)&&/먹|획득|모으|모아|모았|주워|주웠|얻/.test(t)){
+ if(/남아/.test(t)&&/먹|획득|모으|모아|모았|주워|주웠|얻|닿/.test(t)){
   const missing=/안나타|나타나지않|안나와|나오지않|안보|보이지않|안생|생기지않|생성되지않/.test(t),gone='사라|없어지|제거|없애|삭제|지워|지우|숨겨|숨기|남지\\s*않|남아\\s*있지\\s*않|(?:보이지|나타나지|나오지)\\s*않(?:게|도록)';
-  return {meaning:(missing?'두 가지 오류가 함께 적혀 있다. 첫째, 대상이 화면에 나타나지 않는 오류다. 대상이 화면에 나타나게 한다. 둘째, ':'')+'주인공이 먹은(닿은) 대상이 화면에 계속 남는 오류다. 주인공이 먹으면 그 대상이 화면에서 사라지게 한다. 대상 자체를 게임에서 없애거나 더는 나오지 않게 하라는 뜻이 아니다.',must:RegExp(missing?'^(?=[\\s\\S]*(?:나타|보이|생성|생기|표시|나오|등장|출현|만들어|그려|배치))(?=[\\s\\S]*(?:'+gone+'))':gone),bad:/먹\S*도\s*(?:\S+\s+){0,2}?(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)/};
+  return {meaning:(missing?'두 가지 오류가 함께 적혀 있다. 첫째, 대상이 화면에 나타나지 않는 오류다. 대상이 화면에 나타나게 한다. 둘째, ':'')+'주인공이 먹은(닿은) 대상이 화면에 계속 남는 오류다. 주인공이 먹으면 그 대상이 화면에서 사라지게 한다. 대상 자체를 게임에서 없애거나 더는 나오지 않게 하라는 뜻이 아니다.',must:RegExp(missing?'^(?=[\\s\\S]*(?:나타|보이|생성|생기|표시|나오|등장|출현|만들어|그려|배치))(?=[\\s\\S]*(?:'+gone+'))':gone),bad:/먹\S*도\s*(?:\S+\s+){0,2}?(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)/,fix:(missing?'대상이 화면에 나타나게 해 줘. ':'')+'주인공이 먹으면 그 대상이 화면에서 사라지게 해 줘.'};
  }
  // Also accepts "사라지게/없어지게/남지 않게": the fix direction is the same as "제거".
- if(/남아/.test(t))return {meaning:'불필요한 것이 남아 있다는 오류다. 원문에서 남았다고 한 것을 제거한다.',must:/제거|없애|없어지|사라|삭제|지워|지우|남지\s*않|남아\s*있지\s*않|(?:보이지|나타나지|나오지|생기지)\s*않(?:게|도록)/,bad:/(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)\s*해/};
- if(/안보|보이지않|(?:없|업)어요/.test(t)&&!/안없|않아|점수.*없/.test(t))return {meaning:'필요한 요소가 없거나 보이지 않는 오류다. 해당 요소가 나타나도록 고친다. 제거 요청이 아니다.',must:/나타|보이|표시|생성|추가/,bad:/없애|제거|보이지\s*않게/};
+ // The two rules below are wide: they read a word, not a situation. They carry no `fix`, so when they misread a
+ // sentence and turn down two good rewrites, the fallback request names the symptom and adds nothing wrong to it.
+ // "다시 시작해도 점수가 남아 있어요" is about a reset, not about something to remove.
+ if(/남아/.test(t)&&!/다시|재시작/.test(t))return {meaning:'불필요한 것이 남아 있다는 오류다. 원문에서 남았다고 한 것을 제거한다.',must:/제거|없애|없어지|사라|삭제|지워|지우|남지\s*않|남아\s*있지\s*않|(?:보이지|나타나지|나오지|생기지|생성되지|만들어지지|그려지지)\s*않(?:게|도록)/,bad:/(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)\s*해/};
+ // "~할 수 없어요", "재미없어요", "반응이 없어요" end in "없어요" too, but nothing is missing from the screen: read
+ // as "show the missing element", "너무 빨라서 할 수 없어요" could only fail its check.
+ if(/안보|보이지않|(?:없|업)어요/.test(t)&&!/안없|않아|점수.*없|수(?:가|는|도)?(?:없|업)|재미(?:가|도)?(?:없|업)|반응|변화|차이|끝이|문제|소용|의미|효과|방법|필요|상관/.test(t))return {meaning:'필요한 요소가 없거나 보이지 않는 오류다. 해당 요소가 나타나도록 고친다. 제거 요청이 아니다.',must:/나타|보이|표시|생성|추가|나오|그려|그리|만들|등장|넣/,bad:/(?:없애|제거해|지워)\s*(?:줘|주세요)|(?:보이지|나타나지|나오지)\s*않(?:게|도록)/};
  return null;
 }
 function errorInterpretations(source){return JSON.parse(source).issues.map(text=>({text,intent:errorIntent(text)}));}
@@ -78,11 +153,25 @@ function imageRequest(kind,subject){
 }
 function editImage(kind){state.editImageOnOpen=kind;go(pageOf(kind));}
 function nextAction(root,box,fn,label='다음 단계'){const bar=el('div','actions flow-footer'),button=action(label,fn,true);bar.append(button);box.append(bar);setSlidePrimary(root,button);return bar;}
+// One run at a time. The slide can be rebuilt while a run is still going (choosing another "미리 볼 그림" re-renders
+// it); the rebuilt slide then waits for the same run instead of reporting "그림 저장이 아직 끝나지 않았어요".
+let preparingImages=null;
+function prepareImagesOnce(status,onlyKind=null){
+ if(preparingImages)return preparingImages;
+ const job=prepareImages(status,onlyKind).finally(()=>{if(preparingImages===job)preparingImages=null;});
+ return preparingImages=job;
+}
 async function prepareImages(status,onlyKind=null){
- for(const kind of onlyKind?[onlyKind]:imageKinds){const raw=assetSrc(kind);if(!raw)throw Error(LABEL[kind]+' 그림을 먼저 만들어 주세요.');
-  if(kind!=='background'&&(onlyKind||!assetSrc(kind,true))){setStatus(status,LABEL[kind]+'의 단색 바탕을 지우고 있어요…');const revision=state.assets[kind].revision;const out=await removeBackground(raw,78,kind);if(state.assets[kind].revision!==revision)throw Error('그림이 바뀌었습니다. 다시 시도해 주세요.');state.assets[kind]={...state.assets[kind],...out};if(kind==='sprite'){state.assets[kind].normalized=out.clean;delete state.assets[kind].adjustments;}invalidateAssetURL(kind);save();}
-  if(kind==='background'||state.assets[kind].cleanVerified||state.assets[kind].acceptedUnverified){setStatus(status,LABEL[kind]+' 그림을 저장하고 있어요…');await ensureHosted(kind,assetSrc(kind,kind!=='background'));}
- }
+ let failure=null;
+ // A picture that cannot be prepared (a sprite sheet with an empty frame, say) must not keep the others from being
+ // prepared: the first failure is reported after the rest have had their turn.
+ for(const kind of onlyKind?[onlyKind]:imageKinds)try{await prepareImage(status,kind,onlyKind);}catch(error){failure ||= Object.assign(error,{kind});}
+ if(failure)throw failure;
+}
+async function prepareImage(status,kind,onlyKind){
+ const raw=assetSrc(kind);if(!raw)throw Error(LABEL[kind]+' 그림을 먼저 만들어 주세요.');
+ if(kind!=='background'&&(onlyKind||!assetSrc(kind,true))){setStatus(status,LABEL[kind]+'의 단색 바탕을 지우고 있어요…');const revision=state.assets[kind].revision;const out=await removeBackground(raw,78,kind);if(state.assets[kind].revision!==revision)throw Error('그림이 바뀌었습니다. 다시 시도해 주세요.');state.assets[kind]={...state.assets[kind],...out};if(kind==='sprite'){state.assets[kind].normalized=out.clean;delete state.assets[kind].adjustments;}invalidateAssetURL(kind);save();}
+ if(kind==='background'||state.assets[kind].cleanVerified||state.assets[kind].acceptedUnverified){setStatus(status,LABEL[kind]+' 그림을 저장하고 있어요…');await ensureHosted(kind,assetSrc(kind,kind!=='background'));}
 }
 async function openBackgroundEditor(kind){
  const asset=state.assets[kind],src=assetSrc(kind,true);if(!asset||!src)return;
@@ -115,21 +204,26 @@ function buildEnhancedSlide(root,slide){
   const kind=slide.kind,grid=el('div','studio-layout'),left=el('div','studio-left'),right=el('div','studio-right'),select=el('select');select.setAttribute('aria-label',LABEL[kind]+' 선택');
   for(const text of slide.options){const option=el('option','',text);option.value=text;select.append(option);}const direct=el('option','','직접 입력하기');direct.value='__custom__';select.append(direct);
   const prior=state.choices[kind],st=state.studioInputs[kind] ||= {mode:prior&&!slide.options.includes(prior)?'__custom__':prior||slide.options[0],text:prior&&!slide.options.includes(prior)?prior:''};select.value=slide.options.includes(st.mode)?st.mode:'__custom__';
-  const custom=el('input');custom.placeholder='원하는 모습을 적어 주세요';custom.setAttribute('aria-label',LABEL[kind]+' 직접 설명');custom.value=st.text;custom.hidden=select.value!=='__custom__';select.onchange=()=>{st.mode=select.value;custom.hidden=st.mode!=='__custom__';save();};custom.oninput=()=>{st.text=custom.value;save();};
+  const custom=el('input');custom.placeholder='원하는 모습을 적어 주세요';custom.setAttribute('aria-label',LABEL[kind]+' 직접 설명');custom.value=st.text;custom.hidden=select.value!=='__custom__';select.onchange=()=>{st.mode=select.value;custom.hidden=st.mode!=='__custom__';save();};custom.oninput=()=>{st.text=custom.value;save();};onEnter(custom,'done',()=>custom.blur());
   const status=el('div','inline-status'),buttons=el('div','actions'),promptButtons=[];let busy=false;
-  async function openImagePrompt(revise=false){if(busy||controller)return;const subject=select.value==='__custom__'?custom.value.trim():select.value;if(!subject){setStatus(status,'원하는 모습을 적어 주세요.');custom.focus();return;}busy=true;promptButtons.forEach(b=>b.disabled=true);try{state.choices[kind]=subject;st.mode=select.value;save();let prompt;if(revise&&st.lastPrompt&&st.lastSubject===subject)prompt=st.lastPrompt;else prompt=await convertPrompt('image-'+kind,imageRequest(kind,subject),status);if(!isCurrent())return;const d=promptDialog(LABEL[kind]+' 이미지 '+(revise?'수정하기':'만들기'),prompt,{label:revise?'수정한 요청으로 새 이미지 만들기':'AI로 이미지 만들기',fn:async(text,status,d)=>{const src=await apiImage(text,status);if(kind==='character')await saveCharacterSheet(src);else await saveAsset(kind,src);st.lastPrompt=text;st.lastSubject=subject;save();if(d.isConnected)closeDialog(d);if(isCurrent())render();}});const hint=el('p','muted','요청문을 고친 뒤 실행해 주세요. 새로 생성하므로 세부 모습이 달라질 수 있습니다. 필요한 그림은 먼저 내려받아 보관해 주세요.');d.insertBefore(hint,d.querySelector('textarea'));}catch(e){setStatus(status,e.message,true);}finally{busy=false;promptButtons.forEach(b=>b.disabled=false);}}
+  async function openImagePrompt(revise=false){if(busy||aiBusy(status))return;const subject=select.value==='__custom__'?custom.value.trim():select.value;if(!subject){setStatus(status,'원하는 모습을 적어 주세요.');custom.focus();return;}busy=true;promptButtons.forEach(b=>b.disabled=true);try{state.choices[kind]=subject;st.mode=select.value;save();let prompt;if(revise&&st.lastPrompt&&st.lastSubject===subject)prompt=st.lastPrompt;else prompt=await convertPrompt('image-'+kind,imageRequest(kind,subject),status);if(!isCurrent())return;const d=promptDialog(LABEL[kind]+' 이미지 '+(revise?'수정하기':'만들기'),prompt,{label:revise?'수정한 요청으로 새 이미지 만들기':'AI로 이미지 만들기',fn:async(text,status,d)=>{const src=await apiImage(text,status);if(kind==='character')await saveCharacterSheet(src);else await saveAsset(kind,src);st.lastPrompt=text;st.lastSubject=subject;save();if(d.isConnected)closeDialog(d);if(isCurrent())render();}});const hint=el('p','muted','요청문을 고친 뒤 실행해 주세요. 새로 생성하므로 세부 모습이 달라질 수 있습니다. 필요한 그림은 먼저 내려받아 보관해 주세요.');d.insertBefore(hint,d.querySelector('textarea'));}catch(e){setStatus(status,e.message,true);}finally{busy=false;promptButtons.forEach(b=>b.disabled=false);}}
   const create=action('프롬프트로 바꾸기',()=>openImagePrompt(),true);promptButtons.push(create);buttons.append(create);if(assetSrc(kind)){const revise=action('수정하기',()=>openImagePrompt(true));promptButtons.push(revise);buttons.append(revise);}left.append(el('label','',LABEL[kind]+'을 골라 주세요'),select,custom,buttons,status);
   const picture=el('div','studio-picture'+(kind==='background'?'':' checkered'));if(assetSrc(kind))picture.append(image(assetSrc(kind),LABEL[kind]+' 이미지'));else picture.append(el('p','muted','여기에 내가 만든 그림이 보여요'));right.append(picture);const downloads=el('div','actions');if(assetSrc(kind))downloads.append(action('이미지 다운로드',async()=>download(LABEL[kind]+'_원본.webp',await(await fetch(assetSrc(kind))).blob()),false,true));right.append(downloads);grid.append(left,right);box.append(grid);if(assetSrc(kind))nextAction(root,box,()=>go(nextPage));else setSlidePrimary(root,create);if(state.editImageOnOpen===kind){delete state.editImageOnOpen;queueMicrotask(()=>{if(isCurrent())openImagePrompt(true);});}return true;
  }
  if(slide.type==='remove'){
   const targets=['sprite','item','obstacle'],select=el('select');select.setAttribute('aria-label','배경 제거 대상');for(const kind of targets){const o=el('option','',LABEL[kind]);o.value=kind;select.append(o);}const kind=targets.includes(state.removeKind)?state.removeKind:'sprite';select.value=kind;select.onchange=()=>{state.removeKind=select.value;save();if(isCurrent())render();};const top=el('div','tool-top');top.append(el('label','','미리 볼 그림'),select);box.append(top);
   const grid=el('div','remove-layout');for(const[src,label]of[[assetSrc(kind),'제거 전'],[assetSrc(kind,true),'제거 후']]){const p=el('div','preview-box checkered');p.append(el('span','preview-tag',label));if(src)p.append(image(src,label));else p.append(el('span','muted','그림 준비 전'));grid.append(p);}box.append(grid);const status=el('div','inline-status'),bar=el('div','actions flow-footer remove-actions');const ready=()=>imageKinds.every(k=>assetSrc(k,k!=='background')&&state.urls[k]);
-  const run=action('이 그림 다시 제거하기',async()=>{run.disabled=true;try{await prepareImages(status,kind);if(isCurrent())render();}catch(e){setStatus(status,e.message,true);run.disabled=false;}});
-  const retryAll=action('전체 준비 다시 시도',async()=>{retryAll.disabled=true;retryAll.textContent='그림 준비 중…';try{await prepareImages(status);if(isCurrent())render();}catch(e){setStatus(status,e.message,true);retryAll.disabled=false;retryAll.textContent='전체 준비 다시 시도';}});
+  // A sprite sheet with an empty frame fails the same way every time: the way out is a new character, so offer it here.
+  const failed=e=>{setStatus(status,e.message,true);run.disabled=false;retryAll.disabled=false;retryAll.textContent='전체 준비 다시 시도';if(e.code==='EMPTY_FRAME'&&e.kind==='sprite'){const remake=action('주인공 다시 만들기',()=>editImage('character'),true),shown=root._slidePrimary;bar.append(remake);setSlidePrimary(root,remake);
+   // The button that was in the step slot goes back into the row, so "전체 준비 다시 시도"/"부분 지우기" do not vanish.
+   if(shown===retryAll||shown===edit){shown.removeAttribute('id');shown.classList.remove('slide-next');delete shown.dataset.stepAction;bar.insertBefore(shown,bar.firstChild);}}};
+  const waiting=()=>{run.disabled=true;retryAll.disabled=true;retryAll.textContent='그림 준비 중…';};
+  const run=action('이 그림 다시 제거하기',async()=>{waiting();try{await prepareImagesOnce(status,kind);if(isCurrent())render();}catch(e){if(isCurrent())failed(e);}});
+  const retryAll=action('전체 준비 다시 시도',async()=>{waiting();try{await prepareImagesOnce(status);if(isCurrent())render();}catch(e){if(isCurrent())failed(e);}});
   const edit=action('부분 지우기',()=>openBackgroundEditor(kind));edit.disabled=!assetSrc(kind,true);
   const accept=action('이 그림 그대로 사용',async()=>{accept.disabled=true;try{const asset=state.assets[kind];asset.acceptedUnverified=true;await ensureHosted(kind,asset.clean);save();if(isCurrent())render();}catch(e){state.assets[kind].acceptedUnverified=false;save();setStatus(status,e.message,true);accept.disabled=false;}});accept.hidden=!assetSrc(kind,true)||!!state.assets[kind]?.cleanVerified||!!state.assets[kind]?.acceptedUnverified;
   const next=action('다음 단계',()=>go(pageOf('webp')),true);next.disabled=!ready();bar.append(run,retryAll,edit,accept,next);box.append(status,bar);next.dataset.stepAction='true';const needsReview=assetSrc(kind,true)&&!state.urls[kind]&&!state.assets[kind]?.cleanVerified&&!state.assets[kind]?.acceptedUnverified,missingKind=imageKinds.find(k=>!assetSrc(k));let primary=ready()?next:needsReview?edit:retryAll;if(missingKind){primary=action(LABEL[missingKind]+' 만들기',()=>go(pageOf(missingKind==='sprite'?'character':missingKind)),true);bar.append(primary);}setSlidePrimary(root,primary);
-  const pending=['sprite','item','obstacle'].filter(k=>assetSrc(k,true)&&!state.urls[k]),unverified=pending.filter(k=>!state.assets[k]?.cleanVerified&&!state.assets[k]?.acceptedUnverified);if(ready())setStatus(status,'모든 그림 준비 완료');else if(missingKind){retryAll.disabled=true;run.disabled=!assetSrc(kind);setStatus(status,LABEL[missingKind]+' 그림을 먼저 만들어 주세요.',true);}else if(unverified.length)setStatus(status,unverified.map(k=>LABEL[k]).join('·')+'에 배경이 남았을 수 있어요. 그림을 확인하고 지우거나 그대로 사용해 주세요.',true);else if(pending.length||imageKinds.every(k=>assetSrc(k,k!=='background')))setStatus(status,'그림 저장이 아직 끝나지 않았어요. 전체 준비 다시 시도를 눌러 주세요.',true);else if(imageKinds.some(k=>k!=='background'&&!assetSrc(k,true))){queueMicrotask(async()=>{if(!isCurrent())return;run.disabled=true;retryAll.disabled=true;retryAll.textContent='그림 준비 중…';try{await prepareImages(status);if(isCurrent())render();}catch(e){setStatus(status,e.message,true);run.disabled=false;retryAll.disabled=false;retryAll.textContent='전체 준비 다시 시도';}});}return true;
+  const pending=['sprite','item','obstacle'].filter(k=>assetSrc(k,true)&&!state.urls[k]),unverified=pending.filter(k=>!state.assets[k]?.cleanVerified&&!state.assets[k]?.acceptedUnverified);if(preparingImages){waiting();setStatus(status,'그림을 준비하고 있어요…');preparingImages.then(()=>{if(isCurrent())render();},e=>{if(isCurrent())failed(e);});}else if(ready())setStatus(status,'모든 그림 준비 완료');else if(missingKind){retryAll.disabled=true;run.disabled=!assetSrc(kind);setStatus(status,LABEL[missingKind]+' 그림을 먼저 만들어 주세요.',true);}else if(unverified.length)setStatus(status,unverified.map(k=>LABEL[k]).join('·')+'에 배경이 남았을 수 있어요. 그림을 확인하고 지우거나 그대로 사용해 주세요.',true);else if(pending.length||imageKinds.every(k=>assetSrc(k,k!=='background')))setStatus(status,'그림 저장이 아직 끝나지 않았어요. 전체 준비 다시 시도를 눌러 주세요.',true);else if(imageKinds.some(k=>k!=='background'&&!assetSrc(k,true))){queueMicrotask(async()=>{if(!isCurrent())return;waiting();try{await prepareImagesOnce(status);if(isCurrent())render();}catch(e){if(isCurrent())failed(e);}});}return true;
  }
  if(slide.type==='sprite-preview'){
   if(!assetSrc('sprite',true)){box.append(el('p','muted','먼저 단색 바탕을 제거해 주세요.'));nextAction(root,box,()=>go(pageOf('remove')),'배경 제거로');return true;}
@@ -143,11 +237,11 @@ function buildEnhancedSlide(root,slide){
  if(slide.type==='apply'){
   if(!state.gameHTML){const create=gameCreationAction();box.append(el('p','muted','먼저 기본 게임을 만들어 주세요.'),create);setSlidePrimary(root,create);return true;}
   const kind=slide.kind,src=assetSrc(kind,kind!=='background'),grid=el('div','apply-layout'),pic=el('div','studio-picture checkered'),detail=el('div');if(src)pic.append(image(src,'적용할 '+LABEL[kind]));else pic.append(el('p','muted','그림 준비가 필요해요'));detail.append(el('h3','','내 '+LABEL[kind]+' 그림'),el('p','muted',kind==='obstacle'?'게임의 장애물 그림입니다. 충돌 규칙은 그대로 유지합니다.':kind==='item'?'게임에서 모으는 물건입니다. 점수는 현재 규칙을 유지합니다.':kind==='sprite'?'가로 두 칸을 번갈아 보여 줍니다.':'게임 화면에 반복해서 보여 줍니다.'));const status=el('div','inline-status'),details=el('details'),summary=el('summary','','이미지 주소 확인'),url=el('input','url-input');url.readOnly=true;url.setAttribute('aria-label',LABEL[kind]+' 이미지 주소');details.append(summary,url);detail.append(details,action('그림 수정하기',()=>editImage(kind==='sprite'?'character':kind),false,true));grid.append(pic,detail);box.append(grid,status);const bar=el('div','actions flow-footer');let ready=false;
-  const run=action('프롬프트로 바꾸기',async()=>{if(!ready||controller)return;run.disabled=true;try{const text=await convertPrompt('apply-'+kind,applyPrompt(kind,state.urls[kind]),status);if(!isCurrent())return;editCurrentGame(text,nextPage,true,value=>{state.promptConversions['apply-'+kind].prompt=value;save();},kind,'apply-'+kind);}catch(e){setStatus(status,e.message,true);}finally{run.disabled=false;}},true);run.disabled=true;bar.append(action('현재 게임 보기',myGame),run);let primary=run;if(imageApplied(kind)){run.textContent='수정하기';primary=action('다음 단계',()=>go(nextPage),true);bar.append(primary);}box.append(bar);setSlidePrimary(root,primary);
+  const run=action('프롬프트로 바꾸기',async()=>{if(!ready||aiBusy(status))return;run.disabled=true;try{const text=await convertPrompt('apply-'+kind,applyPrompt(kind,state.urls[kind]),status);if(!isCurrent())return;editCurrentGame(text,nextPage,true,value=>{state.promptConversions['apply-'+kind].prompt=value;save();},kind,'apply-'+kind);}catch(e){setStatus(status,e.message,true);}finally{run.disabled=false;}},true);run.disabled=true;bar.append(action('현재 게임 보기',myGame),run);let primary=run;if(imageApplied(kind)){run.textContent='수정하기';primary=action('다음 단계',()=>go(nextPage),true);bar.append(primary);}box.append(bar);setSlidePrimary(root,primary);
   async function prepare(){if(!isCurrent())return;try{if(!src)throw Error('먼저 배경 제거 단계에서 그림을 준비해 주세요.');setStatus(status,'그림을 준비하고 있어요…');const hosted=await ensureHosted(kind,src);if(!isCurrent())return;url.value=hosted;ready=true;run.disabled=false;if(!imageApplied(kind)){run.textContent='프롬프트로 바꾸기';setSlidePrimary(root,run);}setStatus(status,'그림 준비 완료. 프롬프트를 확인한 뒤 적용하세요.');}catch(e){if(!isCurrent())return;setStatus(status,e.message,true);const prepareButton=action('준비 단계로',()=>go(pageOf('remove')),true);detail.append(prepareButton);setSlidePrimary(root,prepareButton);}}queueMicrotask(prepare);return true;
  }
  if(slide.type==='share'){
-  const form=el('div','share-form'),author=el('input'),title=el('input');form.style.rowGap='8px';author.maxLength=12;title.maxLength=80;author.setAttribute('aria-label','별명');title.setAttribute('aria-label','작품 제목');author.placeholder='예: 별빛올빼미';title.placeholder='작품 제목';state.sharing ||= {};if(state.sharing.title===undefined&&state.gameHTML){state.sharing.title=((state.choices.character||'나만의 새')+'의 하늘 모험').slice(0,80);save();}root.classList.add('share-slide');author.value=state.sharing.author||'';title.value=state.sharing.title||'';for(const[input,key]of[[author,'author'],[title,'title']])input.oninput=()=>{state.sharing[key]=input.value;save();};form.append(el('label','','별명'),author,el('p','muted','실명 대신 별명을 적어 주세요.'),el('label','','작품 제목'),title,el('p','muted',state.gameHTML?'이 브라우저에서는 수업마다 작품 하나를 게시하고, 이후에는 같은 작품을 업데이트합니다. 별명·제목을 바꿔도 새 글은 생기지 않아요.':'먼저 기본 게임을 만들어 주세요. 입력한 별명과 작품 제목은 그대로 유지됩니다.'));const status=el('div','inline-status'),bar=el('div','actions flow-footer');
+  const form=el('div','share-form'),author=el('input'),title=el('input');form.style.rowGap='8px';author.maxLength=12;title.maxLength=80;author.setAttribute('aria-label','별명');title.setAttribute('aria-label','작품 제목');author.placeholder='예: 별빛올빼미';title.placeholder='작품 제목';state.sharing ||= {};if(state.sharing.title===undefined&&state.gameHTML){state.sharing.title=((state.choices.character||'나만의 새')+'의 하늘 모험').slice(0,80);save();}root.classList.add('share-slide');author.value=state.sharing.author||'';title.value=state.sharing.title||'';for(const[input,key]of[[author,'author'],[title,'title']])input.oninput=()=>{state.sharing[key]=input.value;save();};onEnter(author,'next',()=>title.focus());onEnter(title,'done',()=>title.blur());form.append(el('label','','별명'),author,el('p','muted','실명 대신 별명을 적어 주세요.'),el('label','','작품 제목'),title,el('p','muted',state.gameHTML?'이 브라우저에서는 수업마다 작품 하나를 게시하고, 이후에는 같은 작품을 업데이트합니다. 별명·제목을 바꿔도 새 글은 생기지 않아요.':'먼저 기본 게임을 만들어 주세요. 입력한 별명과 작품 제목은 그대로 유지됩니다.'));const status=el('div','inline-status'),bar=el('div','actions flow-footer');
   if(!state.gameHTML){const create=gameCreationAction();bar.append(action('게시판 열기',()=>window.open(boardURL(),'_blank','noopener')),create);box.append(form,status,bar);setSlidePrimary(root,create);return true;}
   const publish=action('게시 정보 확인 중…',async()=>{if(!author.value.trim()||!title.value.trim()){setStatus(status,'별명과 작품 제목을 적어 주세요.');return;}if(author.value.trim().length<2||author.value.trim().length>12){setStatus(status,'별명은 2~12자로 적어 주세요.');return;}if(!state.gameHTML){setStatus(status,'먼저 게임을 만들어 주세요.');return;}publish.disabled=true;author.disabled=title.disabled=true;try{setStatus(status,'게시하고 있어요…');const out=await flappyBoardClient.save({author:author.value,title:title.value,html:state.gameHTML});state.sharing.lastId=out.item.id;save();setStatus(status,out.updated?'기존 작품을 업데이트했어요.':'게시했습니다. 다음부터는 이 작품을 업데이트합니다.');if(out.storageFailed)status.append(el('br'),'이 기기에 저장할 자리가 부족해요. 새로고침하면 고치기가 안 될 수 있어요.');}catch(e){setStatus(status,e.message,true);}finally{publish.textContent=flappyBoardClient.current()?'내 작품 업데이트':'게시하기';publish.disabled=false;author.disabled=title.disabled=false;}},true);
   publish.disabled=true;(window.classroomWorkClient?.enabled?window.classroomWorkClient.reconcile():Promise.resolve()).then(()=>flappyBoardClient.refresh()).then(item=>{publish.textContent=item?'내 작품 업데이트':'게시하기';publish.disabled=false;if(window.classroomWorkClient?.notice&&!item){delete state.sharing.lastId;save();setStatus(status,window.classroomWorkClient.notice);}}).catch(error=>{setStatus(status,error.message,true);publish.textContent='게시 다시 시도';publish.disabled=false;});

@@ -2,10 +2,15 @@ import {questions,promptHead,promptTail} from './quiz-data.mjs';
 export {questions,promptHead,promptTail};
 export const courseTitle='AI 이미지로 내 게임 만들기';
 export const basePrompt="기존 게임을 돌기둥 없는 코인 모으기 게임으로 수정해 줘. 입력하면 상승하고 입력하지 않으면 중력으로 내려오며 공중에서도 다시 상승할 수 있어야 해. 코인은 오른쪽에서 나타나 왼쪽으로 움직이고, 닿으면 즉시 사라지며 정확히 한 번 +1점이야. 작은 검은 구름과 바닥에 닿으면 게임 오버야. 검은 구름은 코인보다 앞에 잘 보이게 그려 줘. 다시 시작하면 주인공, 코인, 구름과 점수를 초기화해 줘. 시간 제한이나 목표 개수는 넣지 마. 전체 HTML을 html 코드블록 하나로 출력해 줘.";
+// Each "sentence" is what the student collects and what goes to the rewrite, without its question. It therefore has
+// to say when the rule applies ("코인에 닿으면", "다시 시작하면"): a bare "…초기화됩니다." once came back from the rewrite
+// as "게임이 끝나면 … 초기화해 줘", and "코인이 사라지고 1점" lost the touch that triggers it.
+// It also reads better as something that happens than as a state: "돌기둥이 없습니다." kept coming back as
+// "돌기둥이 없어야 해 줘.", and "…코인을 모읍니다." as "코인을 모아야 해 줘.".
 export const coinQuestions=[
   {
     "q": "돌기둥이 있나요?",
-    "sentence": "돌기둥이 없습니다.",
+    "sentence": "돌기둥은 나오지 않습니다.",
     "request": "돌기둥을 모두 없애 줘.",
     "options": [
       "돌기둥이 없습니다.",
@@ -16,7 +21,7 @@ export const coinQuestions=[
   },
   {
     "q": "무엇을 모으나요?",
-    "sentence": "오른쪽에서 다가오는 코인을 모읍니다.",
+    "sentence": "오른쪽에서 다가오는 코인을 주인공이 모읍니다.",
     "request": "코인을 오른쪽에서 만들고 왼쪽으로 움직이게 해 줘.",
     "options": [
       "오른쪽에서 다가오는 코인을 모읍니다.",
@@ -27,7 +32,7 @@ export const coinQuestions=[
   },
   {
     "q": "코인에 닿으면 어떻게 되나요?",
-    "sentence": "코인이 사라지고 정확히 한 번 1점 오릅니다.",
+    "sentence": "코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오릅니다.",
     "request": "코인에 닿으면 제거하고 중복 없이 정확히 1점 올려 줘.",
     "options": [
       "코인이 사라지고 정확히 한 번 1점 오릅니다.",
@@ -38,7 +43,7 @@ export const coinQuestions=[
   },
   {
     "q": "작은 검은 구름에 닿으면 어떻게 되나요?",
-    "sentence": "게임이 끝납니다.",
+    "sentence": "작은 검은 구름에 닿으면 게임이 끝납니다.",
     "request": "작은 검은 구름을 코인보다 앞에 잘 보이게 그리고 닿으면 게임을 끝내 줘.",
     "options": [
       "게임이 끝납니다.",
@@ -49,7 +54,7 @@ export const coinQuestions=[
   },
   {
     "q": "바닥에 닿으면 어떻게 되나요?",
-    "sentence": "게임이 끝납니다.",
+    "sentence": "바닥에 닿으면 게임이 끝납니다.",
     "request": "바닥에 닿으면 게임을 끝내 줘.",
     "options": [
       "게임이 끝납니다.",
@@ -60,7 +65,7 @@ export const coinQuestions=[
   },
   {
     "q": "다시 시작하면 무엇이 초기화되나요?",
-    "sentence": "주인공·코인·구름과 현재 점수가 초기화됩니다.",
+    "sentence": "다시 시작하면 주인공·코인·구름과 현재 점수가 초기화됩니다.",
     "request": "다시 시작하면 주인공·코인·구름을 초기화하고 현재 점수를 0으로 바꿔 줘.",
     "options": [
       "주인공·코인·구름과 현재 점수가 초기화됩니다.",

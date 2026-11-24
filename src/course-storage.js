@@ -5,13 +5,14 @@ function createCourseStorage(key, report) {
  const DB='flappy-image-course-large-v1', TABLE='courses', META='__flappySave', REF='__flappyLarge', FAILED='__flappySaveFailure';
  const FAILURE='이 컴퓨터에 저장하지 못했어요. 새로고침하지 말고 게시판에 올리거나 파일로 내려받으세요.';
  const SUCCESS='이 브라우저에 진행 상황을 저장했습니다.';
- let opening, sequence=0, tail=Promise.resolve(), lastJSON, revision, committedRevision, legacy=false;
+ const READING='저장해 둔 작품을 불러오고 있어요…', MISS=key+':unread';
+ let opening, sequence=0, tail=Promise.resolve(), lastJSON, revision, committedRevision, legacy=false, reloadNeeded=false;
  function tell(ok){report(ok?SUCCESS:FAILURE);return ok;}
  function read(){try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}}
  function write(value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
  function open(){
   if(opening)return opening;
-  opening=new Promise((resolve,reject)=>{
+  const attempt=opening=new Promise((resolve,reject)=>{
    let request,finished=false;
    const end=(error,db)=>{if(finished){db?.close();return}finished=true;clearTimeout(timer);error?reject(error):resolve(db)};
    const timer=setTimeout(()=>end(Error('IndexedDB open timeout')),2500);
@@ -23,7 +24,10 @@ function createCourseStorage(key, report) {
     request.onblocked=()=>end(Error('IndexedDB blocked'));
    }catch(error){end(error)}
   });
-  return opening;
+  // A failed open must not be kept: one slow start (the 2.5 s limit) used to send every later save of that tab to
+  // the localStorage fallback, which overflows as soon as the first image arrives. The next call tries again.
+  attempt.catch(()=>{if(opening===attempt)opening=null});
+  return attempt;
  }
  async function transaction(mode,work){
   const db=await open();
@@ -98,8 +102,23 @@ function createCourseStorage(key, report) {
   void prune();
   if(!saved||typeof saved!=='object'||Array.isArray(saved))return {};
   if(!saved[META]){if(saved[FAILED])tell(false);delete saved[FAILED];return saved;}
+  // A slow start can time out the first open or read. Going on with empty large values lets the next saves replace
+  // the stored game and images for good, so the read is tried twice more.
+  let stored,unread=true;
+  for(let attempt=0;attempt<3&&unread;attempt++){
+   if(attempt){report(READING);await new Promise(resolve=>setTimeout(resolve,1200));}
+   try{stored=await transaction('readonly',store=>store.get(key));unread=false;if(attempt)report('');}catch{}
+  }
+  // Still unreadable: the first time, ask the page to load itself again (reloadNeeded) before anything is saved over
+  // the stored work. Only when the reload fails the same way does the lesson go on without it, as it used to.
+  if(unread){
+   // The count of misses in a row lives in sessionStorage; if it cannot be both read and written, do not ask for
+   // a reload at all (the page would reload forever).
+   let misses=1;try{const seen=Number(sessionStorage.getItem(MISS))||0;sessionStorage.setItem(MISS,String(seen+1));misses=seen;}catch{}
+   if(!misses){reloadNeeded=true;return join(saved,{});}
+  }else try{sessionStorage.removeItem(MISS);}catch{}
   try{
-   const stored=await transaction('readonly',store=>store.get(key));
+   if(unread)throw Error('Stored work unreadable');
    let record=versions(stored).find(item=>item.revision===saved[META].revision),progress=saved;
    // Old browsers without Web Locks can still race with another tab. The
    // atomic IDB snapshot is a coherent fallback, never an empty replacement.
@@ -144,5 +163,5 @@ function createCourseStorage(key, report) {
   const job=tail.then(()=>globalThis.navigator?.locks?.request?globalThis.navigator.locks.request('flappy-course-save:'+key,commit):commit()).catch(()=>{if(current===sequence)tell(false);return false});
   tail=job;return job;
  }
- return {load,save,migrate:state=>legacy?save(state,true):Promise.resolve(),flush:()=>tail};
+ return {load,save,migrate:state=>legacy?save(state,true):Promise.resolve(),flush:()=>tail,get reloadNeeded(){return reloadNeeded}};
 }
