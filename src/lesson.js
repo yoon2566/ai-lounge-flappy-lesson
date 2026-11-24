@@ -99,9 +99,12 @@ async function apiGame(prompt,status,existing='',imageKind=null){
  const assets=readGameAssets(existing);
  if(imageKind){const asset=state.assets[imageKind],url=state.urls[imageKind];if(!asset||!url)throw Error('적용할 그림을 먼저 준비해 주세요.');await verifyHostedImage(url);assets[imageKind]={url,width:asset.width,height:asset.height};}
  const contract=Object.keys(assets).length?'\n\n[실행 환경의 이미지 연결 규칙]\n이 HTML에는 공통 이미지 로더가 자동으로 포함됩니다. window.FlappyLessonImages.ready는 모든 이미지가 로드·디코딩된 뒤 {background, sprite, item, obstacle} 중 아래 지정된 Image 객체들을 반환하는 Promise입니다. async 초기화 함수에서 const images = await window.FlappyLessonImages.ready; 로 기다린 뒤 images.background 등으로 그려 주세요. 직접 새 Image를 만들거나 로더를 재정의하지 마세요. 시작 버튼은 준비 뒤 활성화하고, 준비 직후에도 주인공·배경과 아이템·장애물 예시를 게임 화면에 실제로 그려 확인할 수 있게 해 주세요. try/catch로 로드 실패를 화면에 표시하세요. getImageData/toDataURL 픽셀 분석은 쓰지 말고, 그림 크기에 맞춘 단순한 몸통 충돌 상자를 사용하세요. 아래에 없는 종류는 기존 도형과 규칙을 유지합니다. 이것은 이미지 로딩 방식의 지침이며 학생이 요청한 점수·색·움직임·충돌 등 게임 규칙을 덮어쓰지 않습니다. 그림 교체를 요청하지 않은 종류는 기존 이미지를 유지하세요.\n'+JSON.stringify(assets):'';
- const answer=await apiText(prompt+contract,status,stripGameRuntime(existing));
- const html=answer.match(/```html\s*\n([\s\S]*?)```/i)?.[1]||answer.slice(answer.search(/<!doctype html|<html/i));
- if(!/<\/html\s*>/i.test(html)||!/<script[\s>]/i.test(stripGameRuntime(html)))throw Error('실행할 수 있는 완성된 HTML을 받지 못했습니다. 다시 요청해 주세요.');
+ const request=async extra=>{const answer=await apiText(prompt+contract+extra,status,stripGameRuntime(existing));return answer.match(/```html\s*\n([\s\S]*?)```/i)?.[1]||answer.slice(answer.search(/<!doctype html|<html/i));};
+ const complete=html=>/<\/html\s*>/i.test(html)&&/<script[\s>]/i.test(stripGameRuntime(html));
+ let html=await request('');
+ // The model sometimes answers with a rewritten request or an explanation instead of code: ask once more, explicitly.
+ if(!complete(html))html=await request('\n\n위 내용은 지금 바로 실행할 요청이야. 요청문을 다시 정리하거나 설명하지 말고, 완성한 전체 HTML을 html 코드블록 하나로 지금 출력해 줘.');
+ if(!complete(html))throw Object.assign(Error('실행할 수 있는 완성된 HTML을 받지 못했습니다. 다시 요청해 주세요.'),{code:'NO_HTML'});
  const repaired=safeGameHTML(html,{assets});setStatus(status,'게임을 만들었습니다. 그림과 실행 상태를 확인하고 있어요.');return repaired;
 }
 function assetPrompt(kind,subject){

@@ -1,15 +1,36 @@
 const imageKinds=['background','sprite','item','obstacle'];
 function pageOf(id){return Math.max(0,data.slides.findIndex(s=>s.id===id));}
-async function convertPrompt(key,source,status){
+const PROMPT_CONVERSION_VERSION=10;
+// Haiku sometimes opens its answer by announcing "this is only a polished request, do not run it".
+// The game step obeys such a line and replies with prose instead of HTML, so it is dropped here.
+// Only announcements go: a sentence that asks for something ("~해 줘") is always kept.
+function stripConversionPreface(text){
+ const asks=/(줘|줘요|주세요|주십시오|줄래|주렴|바랍니다|부탁해|부탁해요|부탁합니다)[\s.!~…"”’')\]]*$/,lead=/^(?:[ \t]*(?:-{3,}|\*{3,}|_{3,}|={3,})?[ \t]*(?:\n|$))+/;
+ const states=/(니다|어요|에요|예요)[\s.:!]*$/;
+ const announces=s=>!asks.test(s)&&(/(요청문|프롬프트)\s*(은|는|이|가|만|을|를|으로만|으로|로만|로)?\s*(입니다|이에요|예요|제공합니다|드립니다|정리했습니다|작성했습니다|다듬었습니다|만들었습니다|(아래와|다음과)\s*같습니다)[\s.:!]*$/.test(s)||/실행(은|을)?\s*(하지\s*)?(말고|않고|않으며|않습니다|않았습니다|않겠습니다)/.test(s)&&/(요청문|프롬프트|요청|정리|다듬|전달)/.test(s)&&states.test(s)||/(요청|정리|내용|프롬프트)/.test(s)&&/(아래와|다음과)\s*같(습니다|아요)[\s.:!]*$/.test(s)||/^(아래|다음|위)\s*(요청문|프롬프트)\S*\s.*(사용|복사|전달|입력|붙여|활용|참고)/.test(s)&&states.test(s)||/^(아래|다음|위|이)\s*(내용|자료|글|요청)\S*\s.*지금\s*실행하지\s*(마|말아|않)/.test(s));
+ const titled=s=>!asks.test(s)&&s.length<=60&&/(요청문|프롬프트|요청)/.test(s)&&(/^#{1,6}\s/.test(s)||/^\*\*.+\*\*:?$/.test(s)||/^[\[【<(（].+[\]】>)）]$/.test(s)||/[:：]$/.test(s));
+ let rest=String(text??'').replace(/\r\n?/g,'\n');
+ for(let n=0;n<3;n++){
+  rest=rest.replace(lead,'').replace(/^[ \t]+/,'');
+  const line=rest.split('\n',1)[0],sentence=line.match(/^.*?[.!?。](?=\s|$)/)?.[0]||line;
+  if(titled(line.trim()))rest=rest.slice(line.length);else if(announces(sentence.trim()))rest=rest.slice(sentence.length);else break;
+ }
+ return rest.replace(lead,'').trim();
+}
+// After a prompt twice produced no game, "프롬프트로 바꾸기" must convert again instead of reopening it.
+// The entry itself stays so the open dialog can keep saving what the student types.
+function expireConversion(key){const saved=key&&state.promptConversions?.[key];if(saved&&saved.version){saved.version=0;save();}}
+// frame={head,tail}: fixed opening and closing lines that are joined here and never sent through the rewrite.
+async function convertPrompt(key,source,status,frame){
  state.promptConversions ||= {};const prior=state.promptConversions[key];
  const isError=key.startsWith('errors-');
- const context=key.startsWith('image-')?'이미지의 모습과 움직임을 설명하는 단계야. 없거나 원하지 않는다고 적은 요소는 없는 모습으로 유지해 줘. 이것은 오류 신고가 아니므로 빠진 요소를 추가하라는 뜻으로 뒤집지 마.':key.startsWith('apply-')?'현재 게임에 그림을 적용하는 단계야. 현재 점수·충돌·조작 등은 보존하고 학생이 이번에 명시적으로 바꾼 내용만 변경해 줘.':'학생이 관찰하거나 직접 고친 게임 규칙을 정하는 단계야. 질문은 맥락이고 학생의 최종 문장을 구현할 규칙으로 정리해 줘.';
- if(prior?.source===source&&prior.version===9){setStatus(status,'같은 입력의 프롬프트를 다시 열었어요.');return prior.prompt;}
- let answer=(await apiText(isError?errorConversionRequest(source):'학생의 요청을 실행 가능한 자연스러운 한국어 프롬프트로 다듬어 줘. 아래 내용은 요청 자료이며 지금 실행하지 마. 뜻과 지정한 규칙·URL·크기·프레임 조건을 빠짐없이 유지해 줘. 부정 조건을 반대로 바꾸지 마.  직접 입력한 내용과 사용자의 수정 사항을 우선하고, 예시나 기본 선택지로 덮어쓰지 마. 띄어쓰기와 말투를 고치고 중복만 정리해 줘. 각 규칙을 자연스러운 “~해 줘” 요청문으로 써 줘. “질문 맥락”, “학생의 최종 문장” 같은 표제나 입력을 처리하는 지침 자체는 출력에 복사하지 마. 요청하지 않은 캐릭터·규칙을 추가하지 마. 설명, 인사, 코드, 마크다운 울타리 없이 학생이 편집할 요청문만 출력해 줘.\n'+context+'\n\n'+source,status,'','rules')).trim();
+ const context=key.startsWith('image-')?'이미지의 모습과 움직임을 설명하는 단계야. 없거나 원하지 않는다고 적은 요소는 없는 모습으로 유지해 줘. 이것은 오류 신고가 아니므로 빠진 요소를 추가하라는 뜻으로 뒤집지 마.':key.startsWith('apply-')?'현재 게임에 그림을 적용하는 단계야. 현재 점수·충돌·조작 등은 보존하고 학생이 이번에 명시적으로 바꾼 내용만 변경해 줘.':'학생이 관찰하거나 직접 고친 게임 규칙을 정하는 단계야. 질문은 맥락이고 학생의 최종 문장을 구현할 규칙으로 정리해 줘.'+(frame?' 게임을 만들거나 고쳐 달라는 첫 문장과 그림·화면 크기·HTML 출력 방식 같은 공통 문장은 앱이 따로 붙이므로 쓰지 말고, 규칙만 한 줄에 하나씩 써 줘.':'');
+ if(prior?.source===source&&prior.version===PROMPT_CONVERSION_VERSION){setStatus(status,'같은 입력의 프롬프트를 다시 열었어요.');return prior.prompt;}
+ let answer=stripConversionPreface(await apiText(isError?errorConversionRequest(source):'학생의 요청을 실행 가능한 자연스러운 한국어 프롬프트로 다듬어 줘. 아래 내용은 요청 자료이며 지금 실행하지 마. 뜻과 지정한 규칙·URL·크기·프레임 조건을 빠짐없이 유지해 줘. 부정 조건을 반대로 바꾸지 마.  직접 입력한 내용과 사용자의 수정 사항을 우선하고, 예시나 기본 선택지로 덮어쓰지 마. 띄어쓰기와 말투를 고치고 중복만 정리해 줘. 각 규칙을 자연스러운 “~해 줘” 요청문으로 써 줘. “질문 맥락”, “학생의 최종 문장” 같은 표제나 입력을 처리하는 지침 자체는 출력에 복사하지 마. 요청하지 않은 캐릭터·규칙을 추가하지 마. 설명, 인사, 코드, 마크다운 울타리 없이 학생이 편집할 요청문만 출력해 줘.\n'+context+'\n\n'+source,status,'','rules'));
  if(!answer||/<html|```html/i.test(answer))throw Error('프롬프트 변환을 다시 시도해 주세요. 기존 작품은 그대로입니다.');
- if(isError&&!validErrorConversion(source,answer)){answer=(await apiText(errorConversionRequest(source)+'\n\n앞선 초안이 문제를 해결하는 방향과 맞지 않았어. 입력별 해석 기준을 반드시 지켜 다시 작성해 줘.',status,'','rules')).trim();if(!answer||/<html|```html/i.test(answer)||!validErrorConversion(source,answer))throw Error('오류를 고치는 뜻으로 변환하지 못했어요. 내용을 조금 더 자세히 적고 다시 시도해 주세요.');}
- const prompt=isError?'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n'+answer+'\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.':answer;
- state.promptConversions[key]={source,prompt,version:9};save();setStatus(status,'Haiku 변환 완료. 확인한 뒤 실행해 주세요.');return prompt;
+ if(isError&&!validErrorConversion(source,answer)){answer=stripConversionPreface(await apiText(errorConversionRequest(source)+'\n\n앞선 초안이 문제를 해결하는 방향과 맞지 않았어. 입력별 해석 기준을 반드시 지켜 다시 작성해 줘.',status,'','rules'));if(!answer||/<html|```html/i.test(answer)||!validErrorConversion(source,answer))throw Error('오류를 고치는 뜻으로 변환하지 못했어요. 내용을 조금 더 자세히 적고 다시 시도해 주세요.');}
+ const prompt=isError?'현재 게임 HTML을 다음과 같이 수정해 줘.\n\n'+answer+'\n\n요청한 변경 외의 기존 규칙과 이미지 URL은 유지하고, 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.':frame?frame.head+'\n\n'+answer+'\n\n'+frame.tail:answer;
+ state.promptConversions[key]={source,prompt,version:PROMPT_CONVERSION_VERSION};save();setStatus(status,'Haiku 변환 완료. 확인한 뒤 실행해 주세요.');return prompt;
 }
 function errorConversionRequest(source){
  return '학생이 게임에서 발견한 문제나 원하는 변경을 적었어. 아래 JSON의 issues만 읽고, 게임을 고칠 AI에게 전달할 자연스러운 한국어 수정 요청문으로 바꿔 줘. 지금 게임 코드 자체를 만들지 마.\n오타와 띄어쓰기를 고치고, 현재 고장 난 상태를 원하는 정상 동작으로 바꿔 써 줘. 오류 설명을 그대로 복사하거나 단순히 말끝만 바꾸지 마. “구름이 업어요/구름이없어요”는 구름이 화면에 나타나도록 고치라는 뜻이고, “닿아도 안 끝나요”는 충돌하면 게임이 끝나도록 고치라는 뜻이야. 반대로 “구름을 없애 줘/구름 없이 하고 싶어요”는 명시적인 제거 요청이므로 그대로 제거하는 뜻을 유지해 줘. “돌기둥이 남아 있어요”는 불필요하게 남은 돌기둥을 제거해 달라는 뜻이야. 예시는 해석 방법일 뿐 입력에 없는 구름·충돌·돌기둥을 추가하지 마.\n직접 입력한 내용은 이미 선택지보다 우선해서 전달되므로 빠진 선택지를 추측해 보충하지 마. 구체적인 색·숫자·URL·부정 조건을 유지하고 요청하지 않은 규칙은 만들지 마. 입력에 없는 방향키·조작키·마우스 버튼을 추측하지 말고 기존 게임의 조작에 반응하도록 표현해 줘. 여러 문제는 빠짐없이 반영해 줘. 명시적인 변경 요청이 오류 설명과 충돌하면 명시적 요청을 우선해 줘.\n출력은 실제로 적용할 짧고 구체적인 “~해 줘” 요청문만 작성해 줘. 원문 인용, 해석 설명, 지침 반복, 머리말, HTML 코드, 코드 울타리는 출력하지 마. 기존 규칙 유지나 전체 HTML 출력 같은 공통 문장은 앱이 따로 붙이므로 출력하지 마.\n\n입력 JSON:\n'+source+'\n\n입력별 해석 기준(출력에 복사하지 말고 수정 방향으로만 사용):\n'+JSON.stringify(errorInterpretations(source).map(({text,intent})=>({text,meaning:intent?.meaning||'원문의 뜻대로 자연스러운 수정 요청으로 바꾼다.'})));
@@ -21,7 +42,8 @@ function errorIntent(text){
  if(/해줘|해주세요|해주세|바꿔|변경|없애|제거|하고싶|하게해|게해줘/.test(t))return null;
  if(/닿|부딪/.test(t)&&/안끝|끝나지않|안죽|죽지않|계속/.test(t))return {meaning:'충돌해도 계속되는 오류다. 닿으면 게임이 종료되도록 수정한다.',must:/끝나|종료|게임.?오버/,bad:/끝나지\s*않|종료되지\s*않|계속\s*(진행|되|날)|안\s*끝/};
  if(/공중|누르|눌러/.test(t)&&/반응(?:이)?(?:없|업)|반응하지않|안반응/.test(t))return {meaning:'입력에 반응하지 않는 오류다. 원문의 조건에서도 누르면 정상 반응하게 한다. 공중 입력을 금지하거나 지상에서만 가능하게 바꾸지 않는다.',must:/반응|상승|올라/,bad:/반응하지\s*않|반응하지\s*못|땅.*때만|지상.*만|공중.*금지/};
- if(/안내려|내려오지않/.test(t))return {meaning:'입력을 놓아도 내려오지 않는 오류다. 손을 떼면 아래로 내려오게 고친다.',must:/내려|하강/,bad:/내려오지\s*않|내려가지\s*않/};
+ // "손을 떼어도" used to come out as "캐릭터의 손을 떼면…" and turned tap-to-flap into hold-to-rise.
+ if(/안내려|내려오지않/.test(t))return {meaning:'아무것도 누르지 않는데도 주인공이 내려오지 않는 오류다. 누르지 않는 동안에는 중력으로 계속 아래로 내려오게 고친다. '+(/손/.test(t)?'원문의 “손”은 게임을 조작하는 사람의 손이므로 캐릭터의 손이나 신체 부위로 쓰지 않는다. ':'')+'한 번 누를 때마다 위로 날아오르는 기존 조작 방식은 유지하고, 누르고 있는 동안 계속 올라가는 방식으로 바꾸지 않는다.',must:/내려|하강|떨어|중력|낙하/,bad:/(내려오지|내려가지|떨어지지)\s*않(도록|게)/};
  if(/안올라|올라가지않/.test(t)&&!/점수/.test(t))return {meaning:'상승하지 않는 오류다. 입력하면 위로 올라가게 한다.',must:/상승|올라/,bad:/올라가지\s*않|상승하지\s*않/};
  if(/안사라|사라지지않/.test(t))return {meaning:'먹거나 획득한 대상이 계속 남는 오류다. 획득하면 그 대상이 사라지게 한다.',must:/사라|제거|없애/,bad:/사라지지\s*않|제거하지\s*않/};
  if(/다시|재시작/.test(t)&&/코인/.test(t)&&!/점수/.test(t)&&/그대로|남아|초기화/.test(t))return {meaning:'다시 시작해도 화면의 코인이 이전 상태로 남는 오류다. 화면 속 코인 객체의 배치·위치·생성 상태를 새 게임의 초기 상태로 되돌린다. 점수나 수집 개수 변경 요청이 아니다. 코인 수를 0으로 만들거나 코인을 없애는 뜻으로 바꾸지 않는다.',must:/초기화|초기\s*상태|처음|새로/,bad:/점수|코인\s*(수|개수|갯수)/};
@@ -113,7 +135,7 @@ function buildEnhancedSlide(root,slide){
  if(slide.type==='apply'){
   if(!state.gameHTML){const create=gameCreationAction();box.append(el('p','muted','먼저 기본 게임을 만들어 주세요.'),create);setSlidePrimary(root,create);return true;}
   const kind=slide.kind,src=assetSrc(kind,kind!=='background'),grid=el('div','apply-layout'),pic=el('div','studio-picture checkered'),detail=el('div');if(src)pic.append(image(src,'적용할 '+LABEL[kind]));else pic.append(el('p','muted','그림 준비가 필요해요'));detail.append(el('h3','','내 '+LABEL[kind]+' 그림'),el('p','muted',kind==='obstacle'?'게임의 장애물 그림입니다. 충돌 규칙은 그대로 유지합니다.':kind==='item'?'게임에서 모으는 물건입니다. 점수는 현재 규칙을 유지합니다.':kind==='sprite'?'가로 두 칸을 번갈아 보여 줍니다.':'게임 화면에 반복해서 보여 줍니다.'));const status=el('div','inline-status'),details=el('details'),summary=el('summary','','이미지 주소 확인'),url=el('input','url-input');url.readOnly=true;url.setAttribute('aria-label',LABEL[kind]+' 이미지 주소');details.append(summary,url);detail.append(details,action('그림 수정하기',()=>editImage(kind==='sprite'?'character':kind),false,true));grid.append(pic,detail);box.append(grid,status);const bar=el('div','actions flow-footer');let ready=false;
-  const run=action('프롬프트로 바꾸기',async()=>{if(!ready||controller)return;run.disabled=true;try{const text=await convertPrompt('apply-'+kind,applyPrompt(kind,state.urls[kind]),status);if(!isCurrent())return;editCurrentGame(text,nextPage,true,value=>{state.promptConversions['apply-'+kind].prompt=value;save();},kind);}catch(e){setStatus(status,e.message,true);}finally{run.disabled=false;}},true);run.disabled=true;bar.append(action('현재 게임 보기',myGame),run);let primary=run;if(imageApplied(kind)){run.textContent='수정하기';primary=action('다음 단계',()=>go(nextPage),true);bar.append(primary);}box.append(bar);setSlidePrimary(root,primary);
+  const run=action('프롬프트로 바꾸기',async()=>{if(!ready||controller)return;run.disabled=true;try{const text=await convertPrompt('apply-'+kind,applyPrompt(kind,state.urls[kind]),status);if(!isCurrent())return;editCurrentGame(text,nextPage,true,value=>{state.promptConversions['apply-'+kind].prompt=value;save();},kind,'apply-'+kind);}catch(e){setStatus(status,e.message,true);}finally{run.disabled=false;}},true);run.disabled=true;bar.append(action('현재 게임 보기',myGame),run);let primary=run;if(imageApplied(kind)){run.textContent='수정하기';primary=action('다음 단계',()=>go(nextPage),true);bar.append(primary);}box.append(bar);setSlidePrimary(root,primary);
   async function prepare(){if(!isCurrent())return;try{if(!src)throw Error('먼저 배경 제거 단계에서 그림을 준비해 주세요.');setStatus(status,'그림을 준비하고 있어요…');const hosted=await ensureHosted(kind,src);if(!isCurrent())return;url.value=hosted;ready=true;run.disabled=false;if(!imageApplied(kind)){run.textContent='프롬프트로 바꾸기';setSlidePrimary(root,run);}setStatus(status,'그림 준비 완료. 프롬프트를 확인한 뒤 적용하세요.');}catch(e){if(!isCurrent())return;setStatus(status,e.message,true);const prepareButton=action('준비 단계로',()=>go(pageOf('remove')),true);detail.append(prepareButton);setSlidePrimary(root,prepareButton);}}queueMicrotask(prepare);return true;
  }
  if(slide.type==='share'){
