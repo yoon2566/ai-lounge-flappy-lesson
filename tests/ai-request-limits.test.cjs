@@ -25,23 +25,29 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('정상 응답: 글을 모아 돌려주고 시계와 진행 표시를 치움',async()=>{const p=page(async signal=>stream([sse('안녕'),sse('하세요'),end],signal,{finish:true}));
  assert.equal(await p.ctx.apiText('문장',null,'','rules'),'안녕하세요');assert.equal(p.timers.size,0);assert.equal(p.ctx.read(),null);
 });
-test('연결되지 않으면(응답이 아예 없음) 45초 뒤 그만두고 알림',async()=>{const p=page(signal=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(aborted()))));
+// The first words may take long (31.7 s was measured for one game on an idle evening), so nothing at all is waited
+// for 150 s; once text has started, 60 s without more of it is the limit.
+test('응답이 아예 없으면 150초 뒤 그만두고 알림(45초로는 끊지 않음)',async()=>{const p=page(signal=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(aborted()))));
  const pending=p.ctx.apiText('문장',null,'','rules');let error;pending.catch(e=>{error=e;});
- await settle();p.tick(44000);await settle();assert.equal(error,undefined,'still waiting at 44 s');assert.notEqual(p.ctx.read(),null);
+ await settle();p.tick(60000);await settle();assert.equal(error,undefined,'a slow first answer is not cut off');p.tick(89000);await settle();assert.equal(error,undefined,'still waiting at 149 s');assert.notEqual(p.ctx.read(),null);
  p.tick(1000);await settle();assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');assert.notEqual(error.name,'AbortError');
  assert.equal(p.ctx.read(),null,'other AI buttons work again');assert.equal(p.timers.size,0);
 });
-test('글이 오다가 멈춰도 마지막 글에서 45초 뒤 그만둠(오는 동안에는 시간을 다시 잼)',async()=>{let step;const chunks=[];
+test('응답 머리만 오고 글이 안 와도 처음 150초 기준 그대로',async()=>{const p=page(async signal=>stream([],signal));
+ const pending=p.ctx.apiText('게임',null);let error;pending.catch(e=>{error=e;});await settle();
+ p.tick(149000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+});
+test('글이 오다가 멈추면 마지막 글에서 60초 뒤 그만둠(오는 동안에는 시간을 다시 잼)',async()=>{let step;const chunks=[];
  const p=page(async signal=>({ok:true,body:{getReader:()=>({read:()=>new Promise((resolve,reject)=>{step=()=>resolve({done:false,value:chunks.shift()});signal.addEventListener('abort',()=>reject(aborted()));})})}}));
  const pending=p.ctx.apiText('게임',null);let error;pending.catch(e=>{error=e;});await settle();
- for(let i=0;i<4;i++){p.tick(40000);chunks.push(sse('줄'+i));step();await settle();}      // 160 s in all, never 45 s without news
- assert.equal(error,undefined);p.tick(44000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();
+ for(let i=0;i<5;i++){p.tick(50000);chunks.push(sse('줄'+i));step();await settle();}      // 250 s in all, never 60 s without news
+ assert.equal(error,undefined);p.tick(59000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();
  assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');assert.equal(p.ctx.read(),null);
 });
-test('화면이 뒤에 가 있는 동안에는 끊지 않고, 다시 보이면 그때부터 45초를 잼',async()=>{const p=page(signal=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(aborted()))));
+test('화면이 뒤에 가 있는 동안에는 끊지 않고, 다시 보이면 그때부터 다시 잼',async()=>{const p=page(signal=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(aborted()))));
  const pending=p.ctx.apiText('게임',null);let error;pending.catch(e=>{error=e;});await settle();
- p.document.hidden=true;p.tick(45000);await settle();p.tick(45000);await settle();assert.equal(error,undefined,'not given up while hidden');assert.notEqual(p.ctx.read(),null);
- p.document.hidden=false;p.tick(44000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();
+ p.document.hidden=true;p.tick(150000);await settle();p.tick(150000);await settle();assert.equal(error,undefined,'not given up while hidden');assert.notEqual(p.ctx.read(),null);
+ p.document.hidden=false;p.tick(149000);await settle();assert.equal(error,undefined);p.tick(1000);await settle();
  assert.equal(error.message,'AI 응답이 멈췄어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');assert.equal(p.timers.size,0);
 });
 test('그림을 받는 중에 누른 중지도 중지로 전달',async()=>{const p=page(async signal=>({ok:true,json:()=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(aborted())))}));

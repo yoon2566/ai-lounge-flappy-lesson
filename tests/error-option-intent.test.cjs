@@ -50,7 +50,13 @@ test('7쪽 "너무 빨리 떨어지거나 너무 높이 올라가요": 빠르기
  // are, without a call (the rewrite kept producing "속도와 중력이 알맞은 빠르기로 오르내리게…").
  let run=setup([]);assert.equal(await run.ctx.convertPrompt('errors-base-check',input(SPEED),null),HEAD+'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.\n\n'+TARGET+TAIL);assert.equal(run.sent.length,0);
  assert.equal(run.ctx.state.promptConversions['errors-base-check'].prompt,HEAD+'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.\n\n'+TARGET+TAIL);
- run=setup([]);assert.equal(await run.ctx.convertPrompt('errors-base-check',input('올빼미가 너무 빨리 내려와서 못 하겠어요'),null),HEAD+'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.\n\n'+TARGET+TAIL);assert.equal(run.sent.length,0);
+ // Only the option as offered: a sentence the student typed may say more than the rule reads from it, so it is
+ // rewritten as before (and still gets the target).
+ for(const [typed,answer] of [['올빼미가 너무 빨리 내려와서 못 하겠어요','올빼미가 알맞은 빠르기로 내려오게 고쳐 줘.'],['너무 빨리 떨어지고 높이도 너무 높이 올라가요','주인공이 알맞은 빠르기로 떨어지고 알맞은 높이로 올라가게 고쳐 줘.']]){run=setup([answer]);assert.equal(await run.ctx.convertPrompt('errors-base-check',input(typed),null),HEAD+answer+'\n\n'+TARGET+TAIL,typed);assert.equal(run.sent.length,1);}
+ // A sentence with its own figure is followed as written: the fixed target ("1초쯤") would contradict it.
+ run=setup(['주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.']);assert.equal(await run.ctx.convertPrompt('errors-base-check',input('너무 빨리 떨어져요. 3초쯤 걸려서 떨어지면 좋겠어요'),null),HEAD+'주인공이 3초쯤 걸려서 천천히 떨어지게 고쳐 줘.'+TAIL);
+ for(const text of ['너무 빨리 떨어져요. 3초쯤 걸려서 떨어지면 좋겠어요','지금보다 2배로 너무 빨리 떨어져요','너무 높이 올라가서 절반만 올라가면 좋겠어요'])assert.equal(run.ctx.errorIntent(text),null,text);
+ assert.equal(run.ctx.exactErrorRequest(input(' '+SPEED+' ')),'주인공이 알맞은 빠르기로 오르내리게 고쳐 줘.');assert.equal(run.ctx.exactErrorRequest(input('바닥에 닿아도 끝나지 않아요')),'');
  // With other problems picked too, the rewrite runs and the target is still joined once. The target is not sent to it.
  const both=JSON.stringify({issues:[SPEED,'바닥에 닿아도 끝나지 않아요','너무 빨리 떨어져요']}),mixed='주인공의 빠르기를 알맞게 고쳐 줘. 바닥에 닿으면 게임이 끝나게 해 줘.';
  run=setup([mixed]);assert.equal(await run.ctx.convertPrompt('errors-base-check',both,null),HEAD+mixed+'\n\n'+TARGET+TAIL);assert.equal(run.sent.length,1);
@@ -97,6 +103,8 @@ test('두 번 다 쓸 수 없는 답이면 오류 대신 증상에서 바로 만
  for(const text of ['돌기둥이 남아 있어요','이미지 URL의 그림이 안 보여요','구름이 없어요'])assert.equal(ctx.errorFallbackRequest(input(text)),'“'+text+'” 문제를 고쳐 줘.');
  // Misread by a wide rule: nothing wrong is added. (These once got "남아 있는 것이 … 없애 줘" / "보이지 않는 것이 … 나타나게 해 줘".)
  assert.equal(ctx.errorIntent('다시 시작해도 점수가 남아 있어요'),null);assert(ctx.errorIntent('터치해도 반응이 없어요').meaning.startsWith('입력에 반응하지 않는 오류다'));
+ // A start button that does nothing is about starting, not flapping: no rule, so "…게임이 시작되게 해 줘" is taken as it comes.
+ for(const text of ['시작 버튼을 터치해도 반응이 없어요','시작을 눌러도 반응이 없어요'])assert.equal(ctx.errorIntent(text),null,text);
  assert.equal(ctx.errorFallbackRequest(input('목숨이 남아 있는데 끝나요')),'“목숨이 남아 있는데 끝나요” 문제를 고쳐 줘.');
  for(const text of ['눌러도 변화가 없어요','고쳐도 소용이 없어요','문제가 없어요','터치해도 반응이 없어요'])assert(!ctx.errorIntent(text)?.meaning.startsWith('필요한 요소가 없거나'),text);
  assert.equal(ctx.errorFallbackRequest(input('돌기둥에 닿아도 끝나지 않아요')),'“돌기둥에 닿아도 끝나지 않아요” 문제를 고쳐 줘. 닿으면 게임이 끝나게 해 줘.');
