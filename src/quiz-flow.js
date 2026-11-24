@@ -16,8 +16,10 @@ function editCurrentGame(prompt,nextPage,existing=true,onInput,imageKind=null,co
 }
 // Fixed opening and closing lines of the game prompt. They are joined to the converted rules in code
 // (see convertPrompt) because the Haiku rewrite used to drop or distort them.
+// The speed line gives the game step a target: without one, some generated games fell too fast to play.
+// It asks for a calculation because a guessed flap speed was once ten times too high (the game ended on the first press).
 const activityFrames={
- classic:{head:'아래 규칙으로 세로 화면의 원버튼 아케이드 게임을 만들어 줘.',tail:'처음에는 시작 화면을 보여 주고, 스페이스바를 누르거나 화면을 누르면 게임이 시작되게 해 줘. 주인공과 장애물은 먼저 간단한 도형으로 그려 줘. 나중에 코드 안의 이미지 URL로 그림을 바꿀 수 있게 해 줘. 게임 안에 이미지 주소 입력칸이나 이미지 적용·기본 도형 전환 버튼은 만들지 마. HTML, CSS, JavaScript를 하나의 HTML 파일에 넣고 작은 화면에서도 실행되게 해 줘. 완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'},
+ classic:{head:'아래 규칙으로 세로 화면의 원버튼 아케이드 게임을 만들어 줘.',tail:'처음에는 시작 화면을 보여 주고, 스페이스바를 누르거나 화면을 누르면 게임이 시작되게 해 줘. 주인공은 한 번 누르면 화면 높이의 10분의 1쯤 올라가고 누르지 않으면 1초쯤 걸려 바닥까지 내려오도록, 날아오르는 속도와 중력을 계산해서 정해 줘. 주인공과 장애물은 먼저 간단한 도형으로 그려 줘. 나중에 코드 안의 이미지 URL로 그림을 바꿀 수 있게 해 줘. 게임 안에 이미지 주소 입력칸이나 이미지 적용·기본 도형 전환 버튼은 만들지 마. HTML, CSS, JavaScript를 하나의 HTML 파일에 넣고 작은 화면에서도 실행되게 해 줘. 완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'},
  coin:{head:'현재 게임 HTML을 아래 규칙에 따라 코인 게임으로 수정해 줘.',tail:'따로 바꾸지 않은 상승·중력·공중 재입력은 그대로 유지하고, 요청하지 않은 시간 제한과 목표 개수는 추가하지 마. 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.'}
 };
 // What the Haiku rewrite receives: guidance for the rewrite plus the student's sentences, without the fixed lines above.

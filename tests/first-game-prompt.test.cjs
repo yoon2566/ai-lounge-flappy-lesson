@@ -1,5 +1,5 @@
 // Local only: no browser, no network, model replies are fixtures.
-// Covers the first-game prompt (fixed opening/closing lines joined in code, announcement lines dropped),
+// Covers the first-game prompt (fixed opening/closing lines joined in code, announcement lines dropped, the speed line),
 // the single automatic retry when the game step answers without HTML, and "손을 떼어도 내려오지 않아요".
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),{test}=require('node:test'),{pathToFileURL}=require('node:url');
 const src=name=>fs.readFileSync(path.join(__dirname,'../src',name),'utf8');
@@ -33,9 +33,20 @@ test('6쪽: 머리말·꼬리말은 변환에 보내지 않고 코드에서 붙�
  assert(prompt.startsWith('아래 규칙으로 세로 화면의 원버튼 아케이드 게임을 만들어 줘.'));assert(prompt.includes('시작 화면을 보여 주고'));assert(prompt.endsWith('완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'));assert(!prompt.includes('요청문만 제공합니다'));
  assert.equal(sent.length,1);for(const fixed of [frame.head,frame.tail,'세로 화면','html 코드블록','원버튼'])assert(!sent[0].includes(fixed),fixed);
  for(const row of rows)assert(sent[0].includes('학생의 최종 문장: '+row.text));assert(sent[0].includes('기본 캐릭터·이동 방향·점수를 추측해 보충하지 마'));assert(sent[0].includes('공통 문장은 앱이 따로 붙이므로'));
- assert.deepEqual({...ctx.state.promptConversions['activity-observe']},{source:request,prompt,version:10});
+ assert.deepEqual({...ctx.state.promptConversions['activity-observe']},{source:request,prompt,version:11});
  // Same sentences: the saved prompt (including what the student typed) is reopened without a new call.
  ctx.state.promptConversions['activity-observe'].prompt=prompt+'\n고친 줄';assert.equal(await ctx.convertPrompt('activity-observe',request,null,frame),prompt+'\n고친 줄');assert.equal(sent.length,1);
+});
+test('6쪽 끝 문장: 빠르기 문장은 시작 화면 문장 바로 뒤에 한 번, 코인 틀은 그대로',()=>{const {get}=setup(),classic=get('activityFrames.classic'),coin=get('activityFrames.coin');
+ const speed='주인공은 한 번 누르면 화면 높이의 10분의 1쯤 올라가고 누르지 않으면 1초쯤 걸려 바닥까지 내려오도록, 날아오르는 속도와 중력을 계산해서 정해 줘.';
+ assert(classic.tail.startsWith('처음에는 시작 화면을 보여 주고, 스페이스바를 누르거나 화면을 누르면 게임이 시작되게 해 줘. '+speed+' 주인공과 장애물은 먼저 간단한 도형으로 그려 줘.'));
+ assert.equal(classic.tail.split(speed).length,2);assert(classic.tail.endsWith('완성한 전체 HTML을 html 코드블록 하나로 출력해 줘.'));
+ assert.equal(coin.tail,'따로 바꾸지 않은 상승·중력·공중 재입력은 그대로 유지하고, 요청하지 않은 시간 제한과 목표 개수는 추가하지 마. 수정한 전체 HTML을 html 코드블록 하나로 출력해 줘.');
+});
+test('예전 끝 문장으로 저장된 변환(버전 10)은 다시 변환해 새 끝 문장을 붙임',async()=>{const {ctx,sent,get}=setup([rules]),frame=get('activityFrames.classic');
+ ctx.state.promptConversions={'activity-observe':{source:'같은 입력',prompt:'머리\n\n'+rules+'\n\n빠르기 문장이 없던 예전 끝 문장',version:10}};
+ const prompt=await ctx.convertPrompt('activity-observe','같은 입력',null,frame);
+ assert.equal(sent.length,1);assert.equal(prompt,frame.head+'\n\n'+rules+'\n\n'+frame.tail);assert(prompt.includes('화면 높이의 10분의 1쯤'));assert.equal(ctx.state.promptConversions['activity-observe'].version,11);
 });
 test('9쪽 코인: 수정 요청 머리말·꼬리말과 질문 맥락',async()=>{const {ctx,sent,get}=setup(['돌기둥을 없애 줘.\n코인에 닿으면 코인이 사라지고 정확히 한 번 1점 오르게 해 줘.']),frame=get('activityFrames.coin');
  const coinQuestions=[{q:'돌기둥이 있나요?'},{q:'작은 검은 구름에 닿으면 어떻게 되나요?'}],rows=[{id:0,text:'돌기둥이 없습니다.'},{id:1,text:'게임이 끝납니다.'}],request=get('activityRequest')('coin',coinQuestions,rows);

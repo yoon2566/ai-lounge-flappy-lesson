@@ -1,6 +1,6 @@
 const imageKinds=['background','sprite','item','obstacle'];
 function pageOf(id){return Math.max(0,data.slides.findIndex(s=>s.id===id));}
-const PROMPT_CONVERSION_VERSION=10;
+const PROMPT_CONVERSION_VERSION=11;
 // Haiku sometimes opens its answer by announcing "this is only a polished request, do not run it".
 // The game step obeys such a line and replies with prose instead of HTML, so it is dropped here.
 // Only announcements go: a sentence that asks for something ("~해 줘") is always kept.
@@ -47,7 +47,15 @@ function errorIntent(text){
  if(/안올라|올라가지않/.test(t)&&!/점수/.test(t))return {meaning:'상승하지 않는 오류다. 입력하면 위로 올라가게 한다.',must:/상승|올라/,bad:/올라가지\s*않|상승하지\s*않/};
  if(/안사라|사라지지않/.test(t))return {meaning:'먹거나 획득한 대상이 계속 남는 오류다. 획득하면 그 대상이 사라지게 한다.',must:/사라|제거|없애/,bad:/사라지지\s*않|제거하지\s*않/};
  if(/다시|재시작/.test(t)&&/코인/.test(t)&&!/점수/.test(t)&&/그대로|남아|초기화/.test(t))return {meaning:'다시 시작해도 화면의 코인이 이전 상태로 남는 오류다. 화면 속 코인 객체의 배치·위치·생성 상태를 새 게임의 초기 상태로 되돌린다. 점수나 수집 개수 변경 요청이 아니다. 코인 수를 0으로 만들거나 코인을 없애는 뜻으로 바꾸지 않는다.',must:/초기화|초기\s*상태|처음|새로/,bad:/점수|코인\s*(수|개수|갯수)/};
- if(/남아/.test(t))return {meaning:'불필요한 것이 남아 있다는 오류다. 원문에서 남았다고 한 것을 제거한다.',must:/제거|없애|남아\s*있지\s*않/,bad:null};
+ // "코인이 나타나지 않거나 먹어도 남아요" is two symptoms in one option: the coin does not show up, or it stays after
+ // being eaten. The general "남아" rule below read it as "remove what is left" and accepted only "제거/없애", so a
+ // correct "나타나게 하고, 먹으면 사라지게" answer failed both tries and this option always ended in an error.
+ if(/남아/.test(t)&&/먹|획득|모으|모아|모았|주워|주웠|얻/.test(t)){
+  const missing=/안나타|나타나지않|안나와|나오지않|안보|보이지않|안생|생기지않|생성되지않/.test(t),gone='사라|없어지|제거|없애|삭제|지워|지우|숨겨|숨기|남지\\s*않|남아\\s*있지\\s*않|(?:보이지|나타나지|나오지)\\s*않(?:게|도록)';
+  return {meaning:(missing?'두 가지 오류가 함께 적혀 있다. 첫째, 대상이 화면에 나타나지 않는 오류다. 대상이 화면에 나타나게 한다. 둘째, ':'')+'주인공이 먹은(닿은) 대상이 화면에 계속 남는 오류다. 주인공이 먹으면 그 대상이 화면에서 사라지게 한다. 대상 자체를 게임에서 없애거나 더는 나오지 않게 하라는 뜻이 아니다.',must:RegExp(missing?'^(?=[\\s\\S]*(?:나타|보이|생성|생기|표시|나오|등장|출현|만들어|그려|배치))(?=[\\s\\S]*(?:'+gone+'))':gone),bad:/먹\S*도\s*(?:\S+\s+){0,2}?(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)/};
+ }
+ // Also accepts "사라지게/없어지게/남지 않게": the fix direction is the same as "제거".
+ if(/남아/.test(t))return {meaning:'불필요한 것이 남아 있다는 오류다. 원문에서 남았다고 한 것을 제거한다.',must:/제거|없애|없어지|사라|삭제|지워|지우|남지\s*않|남아\s*있지\s*않|(?:보이지|나타나지|나오지|생기지)\s*않(?:게|도록)/,bad:/(?:남(?:아\s*있)?|사라지지\s*않|없어지지\s*않)(?:게|도록)\s*해/};
  if(/안보|보이지않|(?:없|업)어요/.test(t)&&!/안없|않아|점수.*없/.test(t))return {meaning:'필요한 요소가 없거나 보이지 않는 오류다. 해당 요소가 나타나도록 고친다. 제거 요청이 아니다.',must:/나타|보이|표시|생성|추가/,bad:/없애|제거|보이지\s*않게/};
  return null;
 }
