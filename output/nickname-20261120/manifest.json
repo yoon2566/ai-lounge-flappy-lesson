@@ -1,0 +1,233 @@
+{
+  "builtAt": "2026-11-20T01:58:23.117Z",
+  "baseline": "output/no-autolock-20261114",
+  "baselineVersion": "0f209bb5 (user supplied prefix)",
+  "baselineCommit": "c8fa85b2a4facd0c04e51e47c752193a3c5399ae",
+  "output": "output/nickname-20261120",
+  "changed": [
+    "assets/board.html",
+    "assets/board.js",
+    "assets/class-board.html",
+    "assets/class-board.js",
+    "assets/course-download.html",
+    "assets/lesson.html",
+    "modules/worker.js",
+    "modules/worker.js.map"
+  ],
+  "added": [
+    "assets/static/lesson.3207c4d25cd0.js"
+  ],
+  "serverSourcesChanged": [
+    "src/board-text-policy.mjs",
+    "src/board-api.mjs",
+    "src/classroom/classroom-board-api.mjs"
+  ],
+  "bindingsChanged": false,
+  "baselinePreserved": true,
+  "hashes": {
+    "assets/assets/background.webp": "c82e595c4efab4e9b2ab25b32ec2f28f7b34b425f60b10e8ec843f8510e957c5",
+    "assets/assets/bird-frame-1.webp": "1ef00c2d1610450402dda0404abafce3de72535000b67e90c6df44cb74f4a2f4",
+    "assets/assets/bird-frame-2.webp": "11f76ba4331d519afc2490ca4e2a6795a3b597aef24ecde3a98fa1b408990479",
+    "assets/assets/bird-original.webp": "413233b61b6664a77c71e8e1de252a0eafbe42b0724490d20a92d112dc498d9f",
+    "assets/assets/bird-sprite.webp": "02f7bc2bcdd0952e3067845c9c2234f47f36ec78f48fcbae4bf705a59d6d5446",
+    "assets/assets/coin-original.webp": "71e05afa28d125f3001d1e562c5aecf9a0ea0f7ff7ab61d6c71fdc61abb8994d",
+    "assets/assets/coin.webp": "fb39dc4f9e556838a93d6d7ad89039c9e2957c7ab2a6cadba73ad61cca7c76a2",
+    "assets/board.html": "25d1737f87fe6e96685140af9442d1647e5066020b5aedfd2c6f3dbf15b20d41",
+    "assets/board.js": "da05a68298f4bdc24e7b769959e5c7df01ac846a2049ce7fbdea8c4eea081756",
+    "assets/class-board.html": "003f00c2189c3f64bea18a532a581d72010aac2af84a464d72abe30444da3b30",
+    "assets/class-board.js": "6bc4266a83020b2021cb8e0c7cb6e05ae9d648e38d03dc11489320249f0cf740",
+    "assets/course-download.html": "57cebcf60b9bf374382a2fd9252e6e6849f60a298f16f7d2fbd6ecd1f1369338",
+    "assets/index.html": "24adebe993088787ce6e6c8096b6da531f45009830bbb45164b94dc490e9960a",
+    "assets/lesson.html": "75e56b6f812c96c19014e68461ccdb6526248c5070141e6685018c588e2e3c18",
+    "assets/lounge-portal.css": "71dc4ca9a4ba8276a9423b09ff00c6d848adde5a0f8aabddb248601890d00399",
+    "assets/lounge-portal.js": "23d65e05c8f9e21901242cbbcc59fdb7e884ffad0ebce94c8c10278b32570358",
+    "assets/reference.html": "a3f5162a39dd5434386cccba39d9ddc912779628b74a58f09da5a8e673089b4a",
+    "assets/source-classic.html": "d38593fe62b9338ec6417625930609b556757229a71219388b76cde00147bc6b",
+    "assets/source-notices/LICENSE": "2514772e5475f208616174f81b67168179a7c51bdcb9570a96a9dc5962b83116",
+    "assets/source-notices/png8/pako.LICENSE": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
+    "assets/source-notices/png8/README.md": "728dcb52a4cffabfc31f33e8e59203b8285ef7b7aaca86f07682629b8ebc0831",
+    "assets/source-notices/README.md": "3880da48991ba11622663f79225df3ac6abae5595130f7e8a118b25e9a722b9d",
+    "assets/source-practice.html": "a3f5162a39dd5434386cccba39d9ddc912779628b74a58f09da5a8e673089b4a",
+    "assets/static/background-cover.517d089c2f91.webp": "517d089c2f914a356ee3899ca7d73f90b6f3ce0d5c2c6affd1bf62e91c042525",
+    "assets/static/background.1f12ff36c29b.webp": "1f12ff36c29b3e46a8d508ccdb1db616a4d96f1d7bbd022ca84ed3e7ace7c963",
+    "assets/static/background.c82e595c4efa.webp": "c82e595c4efab4e9b2ab25b32ec2f28f7b34b425f60b10e8ec843f8510e957c5",
+    "assets/static/bird-frame-1.1ef00c2d1610.webp": "1ef00c2d1610450402dda0404abafce3de72535000b67e90c6df44cb74f4a2f4",
+    "assets/static/bird-frame-2.11f76ba4331d.webp": "11f76ba4331d519afc2490ca4e2a6795a3b597aef24ecde3a98fa1b408990479",
+    "assets/static/bird-original.413233b61b66.webp": "413233b61b6664a77c71e8e1de252a0eafbe42b0724490d20a92d112dc498d9f",
+    "assets/static/bird-original.64ef5b28a8b1.webp": "64ef5b28a8b1ff1409992cff9c03779dc2de017e2d0b74758e4c6cae2719b1ba",
+    "assets/static/bird-sprite.02f7bc2bcdd0.webp": "02f7bc2bcdd0952e3067845c9c2234f47f36ec78f48fcbae4bf705a59d6d5446",
+    "assets/static/coin-original.3896b6e77dee.webp": "3896b6e77dee51c154dacaab3810594f997b89940a819349704d36f4f0f16b11",
+    "assets/static/coin-original.71e05afa28d1.webp": "71e05afa28d125f3001d1e562c5aecf9a0ea0f7ff7ab61d6c71fdc61abb8994d",
+    "assets/static/coin.fb39dc4f9e55.webp": "fb39dc4f9e556838a93d6d7ad89039c9e2957c7ab2a6cadba73ad61cca7c76a2",
+    "assets/static/flappy-reference.6174b0161367.png": "6174b0161367b7e4b496e51b1467abb18b395a5455eda05fc39d493324d82869",
+    "assets/static/game-classic.122942fd8472.png": "122942fd847228e86f877c1731256f47d3697a8d818da3ece0f793c16156c645",
+    "assets/static/lesson.0853025fe811.js": "0853025fe811069ddc5eab5c6ab48b655b6a41b49b84946a9df728af3b123b12",
+    "assets/static/lesson.08a576bcc529.js": "08a576bcc52945ee47b8d9f226278464e1590ad3a1e2a4af506bf8a125973f53",
+    "assets/static/lesson.0960ed1aabdf.js": "0960ed1aabdf70734232dc906d0a562e0ee9359e9c9515cd710d26785f1a646e",
+    "assets/static/lesson.0b7cab020c1f.js": "0b7cab020c1f2a177e318de2c8ea35bb85dce2a1b7cb208bd67a21a09ce7e155",
+    "assets/static/lesson.1ddbc468e599.js": "1ddbc468e59995acafb17ef3d767c205704284c4eb8d13200e3b83b3ac445d83",
+    "assets/static/lesson.1e7e7e68deac.js": "1e7e7e68deac082d02ead52fb60a0356ec1f8bc507d89f6e050ccb4f567fbca5",
+    "assets/static/lesson.1ebe6a1ae8d3.js": "1ebe6a1ae8d34d879d5ad3e7a9cf377f8b11268cfd7c5c7faba9e4ad2cac5554",
+    "assets/static/lesson.21f3b29b987c.js": "21f3b29b987c340950d9f913b8971ad880da9761ed956c3aed6f75ecc18f4c44",
+    "assets/static/lesson.240c0c76406a.js": "240c0c76406ab844767b6ecbfe29d8757ac538b89a1017d0dada498598976665",
+    "assets/static/lesson.2526dd6e4ed9.css": "2526dd6e4ed949e7e3effb0bb5efbc809fa440e34e6df2b17ae06e63ae69de4a",
+    "assets/static/lesson.2ea156fbe05e.js": "2ea156fbe05e2d6f5e60b1d3a4b5362bcffa2f0d32bdbe82d976bdb929ba3d4b",
+    "assets/static/lesson.2ecdb54393b6.js": "2ecdb54393b63c4bd451f3ea3f0bb5bb5db64ad188355712d02c728b0f703526",
+    "assets/static/lesson.30cb744947dc.css": "30cb744947dc07a3ff99ca3ee11d7233c2fe7c950f9c486fa106087723643ed8",
+    "assets/static/lesson.3121d6714343.css": "3121d6714343b1fc13c8f62bb24339f27336b5b14f2659cf92608c3e287f39b4",
+    "assets/static/lesson.3207c4d25cd0.js": "3207c4d25cd08f7eb64a867a6e634e5ac8c1a60733eebd9d71e17f033e15a8ac",
+    "assets/static/lesson.33f2ce8d535f.css": "33f2ce8d535f878c1ae678daed0020b9f6dbd359a9c85070ff31d975260c7369",
+    "assets/static/lesson.371accb39b72.js": "371accb39b722d880b106a2bb10891a6498b96cf20a6a15a0f7a78915de69f15",
+    "assets/static/lesson.3add81c0ac54.js": "3add81c0ac549b3611143738a1e016a7415c582c815e57d6c88c6e36f99447c4",
+    "assets/static/lesson.3e6915e78228.js": "3e6915e7822879a6819a075f57d657e5162f939353bd1605b0913b493d5b25eb",
+    "assets/static/lesson.419e9e110c72.js": "419e9e110c72aa3fd389afa86c0216c90a2f1adc2c1ebfd39f4343d3fffd496d",
+    "assets/static/lesson.426cfc6ddea0.js": "426cfc6ddea07dfe21fb0adfe3bf3df8c0b9d78c6d47e1c09c5ac25334857bea",
+    "assets/static/lesson.4294ee356fe4.js": "4294ee356fe42499ccdbd380b281010a0f2fa5fbd6bb5c96fb14820863233534",
+    "assets/static/lesson.47bcad712463.js": "47bcad712463ca9d9542c3bcf8105cb2fe69ec74e4efbb2a7363a7817213af17",
+    "assets/static/lesson.4af6cec8e536.js": "4af6cec8e536d894b9393190e8077ba111568fe3f5db7ba73defba2c5e95002f",
+    "assets/static/lesson.4c142efc64ff.js": "4c142efc64ff4c16c74e301e9ba8b4cadec13086b0dffe9ec3565fd31f71a9fe",
+    "assets/static/lesson.4cd29eb35e87.js": "4cd29eb35e87bad85ba042f7c1e5fa4990a1a29fe1d49d111c9b1ac41cdf6d56",
+    "assets/static/lesson.4daa1c8125e9.js": "4daa1c8125e911d004cac72823582bd5dc8b259ed63d1d6c741316325389abc8",
+    "assets/static/lesson.54f71d6d1504.js": "54f71d6d150488279dd7a42bd686e5f7f6140798e47a097f82d20f083a67dd90",
+    "assets/static/lesson.577ee52e0996.js": "577ee52e099651cf95728f3851026af6175ca51c07e8f421817986550601a435",
+    "assets/static/lesson.60952745669e.js": "60952745669ebff20bb34f491638844f25d67cc69cbd4c6584a79faa4ca3bf52",
+    "assets/static/lesson.67b63e67061d.js": "67b63e67061d16f6df513f18ee9f6404fbbaca9a7e448c5d0526f48a9c286b22",
+    "assets/static/lesson.6962d87180b3.js": "6962d87180b35daacd0b81bdba23f8e7212449c5eba7de7998a4fe705676ff9e",
+    "assets/static/lesson.69b6374ff6db.js": "69b6374ff6db792d747bdec1d98a190d5f8f096d6b76b1ed84cedb78f8c87128",
+    "assets/static/lesson.69cdd9dde1c5.js": "69cdd9dde1c5440792f3fcf5f06f200b1bfb4ad333734ac9923c1de5a34ba02c",
+    "assets/static/lesson.6a1af7118597.css": "6a1af7118597d424ba47d51ff8127420934c8135c6975c788bc81a413b39b3fe",
+    "assets/static/lesson.6a9a29dba447.js": "6a9a29dba447e22b844d01e1bb908be86b29d4266f17333135220aede4235d71",
+    "assets/static/lesson.6bfc3c1efc4e.js": "6bfc3c1efc4ea978c36d6f51bd5f50d8d5401177f1eab8ad7ce349d30715417a",
+    "assets/static/lesson.6c71f77335af.css": "6c71f77335af4f93d2b70247e2632ee9c3f0d20da2e5164f14f68ddfe93b800b",
+    "assets/static/lesson.704d14f532e5.js": "704d14f532e51ee728c113e2cfa9bca7369e2be7ce244318a013b899547a510e",
+    "assets/static/lesson.72464115f936.css": "72464115f936f8998dfa6c03f55991359bb049a749f26a3581c4162762300286",
+    "assets/static/lesson.7559cab1fdd9.js": "7559cab1fdd967a339be95e6516a5b69c5fd2f5223bfec81b1a3b5ebaf797188",
+    "assets/static/lesson.765e22638249.js": "765e22638249510a897f431f299d1aca276c39f3bf4658d8e468837313574778",
+    "assets/static/lesson.80d7234b6e84.js": "80d7234b6e84da59053896358cfb2a9de1017923ff32b5dc3db515f3a8857593",
+    "assets/static/lesson.8842f9386367.css": "8842f93863674f39a20110b429926852a0facde12703b7e656a5d8e3a89413a3",
+    "assets/static/lesson.8f5c6e24b5fb.js": "8f5c6e24b5fbada57ec7992fd4f1b092922c486f90d2345fc45156736f5a7486",
+    "assets/static/lesson.90e72fcb832c.js": "90e72fcb832c0670a468c87533f81e5b146525dd5a3a329fdbe9572836f4c383",
+    "assets/static/lesson.91456672a9b8.css": "91456672a9b8b4c1debb09bfcc23cc02d3552789289c17d61dc3259d8fbf20ea",
+    "assets/static/lesson.9b2e6a27befb.css": "9b2e6a27befb004a40ac96038d322e79b22da5131edefbf434c640f32e7c6626",
+    "assets/static/lesson.9e90fcbf9ae9.js": "9e90fcbf9ae9bc603e679a33b2d969c2a30d4e0ec9e8f2a9b2b7dce4720d4bcd",
+    "assets/static/lesson.9eb32ceb922e.js": "9eb32ceb922e38788cad0191460078bbc3123623c397796acfa559386e0faa01",
+    "assets/static/lesson.a784d723c306.js": "a784d723c3068ed715aca3e7bb97c4abc99b1a68e19df62b988bea6849c00e1f",
+    "assets/static/lesson.a950a7104417.js": "a950a710441746217ad91d95a9ee51e2b3cc8db5f3131724c94391b45cca6d2e",
+    "assets/static/lesson.addcc3f55428.js": "addcc3f554281d1634c952a94bb558e0e776e91201ab5a8b97557e1f01cf5b47",
+    "assets/static/lesson.af676bf810f5.js": "af676bf810f59427d8f316ff99608e630449a163e7631df460ea155db0808638",
+    "assets/static/lesson.b6b741606424.css": "b6b74160642415aeb6bdd79cccb114ac65b91f0a8b6404ce544b2850767d16ae",
+    "assets/static/lesson.bc8728887386.js": "bc8728887386a7e86fa03d8ce777fee53f8491c9e58cc7a46736be9179edc3f0",
+    "assets/static/lesson.bdf2edb393e7.css": "bdf2edb393e784c110bf6bcefcf9503cefe19efe147d1eac5afb267ad4e8eecc",
+    "assets/static/lesson.c3483a27a04c.js": "c3483a27a04c7b0dcc361742bd12f0f7a72c00a7243607189860170891b69092",
+    "assets/static/lesson.c9a19b3b00cb.css": "c9a19b3b00cba30adcfd75b889e5fafb2037f9e77843ce6c2f98b3f70f70f0b6",
+    "assets/static/lesson.cdca7fcbfab2.js": "cdca7fcbfab2741dce61634f92a7a88ded2eacd1d65f660dc9329f7115c6f101",
+    "assets/static/lesson.de592ebaf263.css": "de592ebaf2638a6f1b5392a31206955d9aeafa3e5d041430c260e4589e35d366",
+    "assets/static/lesson.e4e33520d99b.js": "e4e33520d99b589475dce6deb877c56ffb588371b04d0542182f833ea2d4f089",
+    "assets/static/lesson.e7a54509e545.js": "e7a54509e54595248fc5dda794f02da2c48b0261a68242642854a93090a69da4",
+    "assets/static/lesson.ecc2d7170e7c.js": "ecc2d7170e7c977acb417e37053d6f8f1a5da385e5623edc46228a9db372ee38",
+    "assets/static/lesson.f06fdbbd60bf.css": "f06fdbbd60bf4c767138aaf7bc432208f2c88f06068683ef5ec0b06164ddcea3",
+    "assets/static/lesson.f3a7c8ac0245.css": "f3a7c8ac0245193b6861e5c8df92a9a49139dfc6519aaecd0a56089966b7ba10",
+    "assets/static/lesson.ffcdff68727b.js": "ffcdff68727b9d14b42f476b369e60a334e0e8fe0934cbc1f288c6efafdef75c",
+    "assets/static/lounge.a35628a028cf.woff2": "a35628a028cf199ce7e2e3af02806d526eb2778e26b9f1b7c61ecd768284896a",
+    "assets/static/png8.bfc05b11e833.js": "bfc05b11e833399149a42ce71db4e47811cb535c8487896888f59d2d2e665c4a",
+    "assets/vendor/qrcode-generator-2.0.4.js": "79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c",
+    "assets/vendor/qrcode-generator.LICENSE": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c",
+    "assets/vendor/qrcode-generator.README.md": "875cc5e2619faedde6e0606fb771deac386e31e735bfbe88f6369cb788746404",
+    "assets/_headers": "751976d6599222460f361e97f73a3910e9efdfe69d041868c53bf615d26c4a48",
+    "modules/worker.js": "442a5d6a460c35e4e73e42b2e8a81c99e798303932f030f6feeddb4e3ef29bb8",
+    "modules/worker.js.map": "5b42889508b46cabfeba820b2137febdaf6f9050e7991b89cdae19a47e50ed29",
+    "wrangler.json": "e5cddb9371f7576b83b1a0307edc700c1aa1e2a4edc06dabc7e8bf89b3f172fc"
+  },
+  "privacyNoteUpdatedAt": "2026-11-20T15:33:30.110Z",
+  "privacyNoteChanged": [
+    "assets/course-download.html",
+    "assets/lesson.html"
+  ],
+  "privacyNoteAdded": [
+    "assets/static/lesson.6962d87180b3.js",
+    "assets/static/lesson.91456672a9b8.css"
+  ],
+  "uxFixesUpdatedAt": "2026-11-20T16:19:18.436Z",
+  "uxFixesChanged": [
+    "assets/course-download.html",
+    "assets/lesson.html"
+  ],
+  "uxFixesAdded": [
+    "assets/static/lesson.33f2ce8d535f.css",
+    "assets/static/lesson.69b6374ff6db.js"
+  ],
+  "keyboardFitUpdatedAt": "2026-11-21T00:57:17.913Z",
+  "keyboardFitChanged": [
+    "assets/course-download.html",
+    "assets/lesson.html",
+    "assets/source-classic.html"
+  ],
+  "keyboardFitAdded": [
+    "assets/static/lesson.bc8728887386.js",
+    "assets/static/lesson.c9a19b3b00cb.css",
+    "assets/static/lesson.3e6915e78228.js"
+  ],
+  "firstGameFixUpdatedAt": "2026-11-24T05:02:20.081Z",
+  "firstGameFixChanged": [
+    "assets/course-download.html",
+    "assets/lesson.html"
+  ],
+  "firstGameFixAdded": [
+    "assets/static/lesson.ffcdff68727b.js"
+  ],
+  "speedCoinFixUpdatedAt": "2026-11-24T08:10:18.329Z",
+  "speedCoinFixChanged": [
+    "assets/course-download.html",
+    "assets/lesson.html"
+  ],
+  "speedCoinFixAdded": [
+    "assets/static/lesson.cdca7fcbfab2.js"
+  ],
+  "lessonAssetUpdates": [
+    {
+      "at": "2026-11-24T12:23:49.413Z",
+      "changed": [
+        "assets/board.js",
+        "assets/class-board.js",
+        "assets/course-download.html",
+        "assets/lesson.html"
+      ],
+      "added": [
+        "assets/static/lesson.e7a54509e545.js",
+        "assets/static/lesson.f3a7c8ac0245.css"
+      ],
+      "loads": [
+        "static/lesson.f3a7c8ac0245.css",
+        "static/lesson.e7a54509e545.js"
+      ]
+    },
+    {
+      "at": "2026-11-24T13:08:58.259Z",
+      "changed": [
+        "assets/course-download.html",
+        "assets/lesson.html"
+      ],
+      "added": [
+        "assets/static/lesson.577ee52e0996.js"
+      ],
+      "loads": [
+        "static/lesson.f3a7c8ac0245.css",
+        "static/lesson.577ee52e0996.js"
+      ]
+    },
+    {
+      "at": "2026-11-24T13:25:33.746Z",
+      "changed": [
+        "assets/course-download.html",
+        "assets/lesson.html"
+      ],
+      "added": [
+        "assets/static/lesson.a784d723c306.js"
+      ],
+      "loads": [
+        "static/lesson.f3a7c8ac0245.css",
+        "static/lesson.a784d723c306.js"
+      ]
+    }
+  ]
+}
