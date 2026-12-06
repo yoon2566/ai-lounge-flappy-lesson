@@ -1,5 +1,6 @@
 import {SYSTEM, PROMPT_SYSTEM} from './ai-system.mjs';
 import {generateImage} from './image-generation.mjs';
+import {openRouterFetch} from './openrouter-backup.mjs';
 
 export const CHAT_MODEL='anthropic/claude-haiku-5.5';
 const json=(data,status)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -12,7 +13,7 @@ export async function generateLesson(body,env,signal){
     return generateImage(prompt.trim(),env,signal);
   }
   try{
-    const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+    const response=await openRouterFetch(env)('https://openrouter.ai/api/v1/chat/completions',{
       method:'POST',signal,
       headers:{Authorization:'Bearer '+env.SHERPA_OPENROUTER_KEY,'Content-Type':'application/json','X-Title':'AI Sherpa Flappy'},
       body:JSON.stringify({model:CHAT_MODEL,messages:[{role:'system',content:body.purpose==='rules'?PROMPT_SYSTEM:SYSTEM},...body.messages],reasoning:{enabled:false,effort:'high',exclude:true},provider:{sort:'throughput',allow_fallbacks:true},max_tokens:body.purpose==='rules'?8000:128000,stream:true,stream_options:{include_usage:true}})

@@ -1,3 +1,4 @@
+import {openRouterFetch} from './openrouter-backup.mjs';
 export const IMAGE_MODEL='recraft/recraft-v4.1-flash';
 export const IMAGE_PRICE_USD=0.007;
 
@@ -12,7 +13,7 @@ export function imageAspectRatio(prompt){
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export async function generateImage(prompt,env,signal){
  try{
-  const response=await fetch('https://openrouter.ai/api/v1/images',{
+  const response=await openRouterFetch(env)('https://openrouter.ai/api/v1/images',{
    method:'POST',headers:{Authorization:'Bearer '+env.SHERPA_OPENROUTER_KEY,'Content-Type':'application/json','X-Title':'AI Sherpa Flappy Image'},
    signal:AbortSignal.any([signal,AbortSignal.timeout(90000)]),
    body:JSON.stringify({model:IMAGE_MODEL,prompt,n:1,aspect_ratio:imageAspectRatio(prompt)})
